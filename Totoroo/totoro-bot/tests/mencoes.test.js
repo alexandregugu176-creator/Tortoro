@@ -1,0 +1,76 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { escolherResposta, mencaoDireta, temGatilhoDeAmor, responderMencao } = require('../src/mencoes');
+const { bancosReais, mensagem, contexto } = require('./helpers');
+
+const BOT = '999999999999999999';
+const bancos = bancosReais();
+const m = (texto) => `<@${BOT}> ${texto}`;
+
+test('regra 1: só a menção sorteia do MSozinho', () => {
+  assert.equal(escolherResposta(`<@${BOT}>`, bancos).regra, 'sozinho');
+  assert.equal(escolherResposta(`  <@!${BOT}>  `, bancos).regra, 'sozinho');
+  const r = escolherResposta(`<@${BOT}>`, bancos);
+  assert.ok(bancos.get('msozinho').includes(r.texto));
+});
+
+test('regra 2: gatilho de amor vem antes de pergunta', () => {
+  for (const t of ['eu te amo', 'Te adoro!', 'gosto de você', 'gosto de vc', 'TE AMOOOO', 'eu te amo, sabia?', 'amo vc <3']) {
+    const r = escolherResposta(m(t), bancos);
+    assert.equal(r.regra, 'amor', t);
+    assert.ok(bancos.get('p_chaves').amor.includes(r.texto));
+  }
+});
+
+test('regra 3: pergunta (com ?) sem gatilho de amor', () => {
+  const r = escolherResposta(m('vai chover hoje?'), bancos);
+  assert.equal(r.regra, 'pergunta');
+  assert.ok(bancos.get('p_chaves').perguntas.includes(r.texto));
+});
+
+test('regra 4: o resto sorteia só de Afirmações (sem mistura com MSozinho)', () => {
+  const r = escolherResposta(m('hoje o dia tá feio'), bancos);
+  assert.equal(r.regra, 'afirmacao');
+  assert.ok(bancos.get('p_chaves').afirmacoes.includes(r.texto));
+});
+
+test('gatilhos: palavras inteiras, sem falso positivo no meio de palavras', () => {
+  const g = bancos.get('gatilhos_amor').normalizados;
+  assert.equal(temGatilhoDeAmor('estamos amorosos', g), false);
+  assert.equal(temGatilhoDeAmor('programa te amorfo', g), false);
+  assert.equal(temGatilhoDeAmor('você sabe que eu te amo né', g), true);
+});
+
+test('só menção direta conta: cargo, @everyone e ping de resposta ficam de fora', () => {
+  assert.equal(mencaoDireta(`<@${BOT}> oi`, BOT), true);
+  assert.equal(mencaoDireta(`<@!${BOT}> oi`, BOT), true);
+  assert.equal(mencaoDireta('@everyone oi', BOT), false);
+  assert.equal(mencaoDireta('<@&123456789012345678> oi', BOT), false);
+  assert.equal(mencaoDireta('<@111111111111111111> oi', BOT), false);
+});
+
+test('responderMencao: marca quem chamou quando a resposta tem @usuario, sem pingar mais ninguém', async () => {
+  const { ctx } = contexto({ rnd: () => 0 }); // 1ª entrada do MSozinho: "Oi, @usuario!"
+  const msg = mensagem({ conteudo: `<@${BOT}>`, autor: '123456789012345678' });
+  assert.equal(await responderMencao(msg, ctx), true);
+  const [c] = msg.chamadas;
+  assert.equal(c.content, 'Oi, <@123456789012345678>!');
+  assert.deepEqual(c.allowedMentions.users, ['123456789012345678']);
+  assert.deepEqual(c.allowedMentions.parse, []);
+});
+
+test('responderMencao: resposta sem @usuario não marca ninguém', async () => {
+  const { ctx } = contexto({ rnd: () => 0.99 });
+  const msg = mensagem({ conteudo: m('blz?') });
+  await responderMencao(msg, ctx);
+  assert.deepEqual(msg.chamadas[0].allowedMentions.users, []);
+});
+
+test('mensagem sem menção ao Totoro é ignorada', async () => {
+  const { ctx } = contexto();
+  const msg = mensagem({ conteudo: 'oi pessoal' });
+  assert.equal(await responderMencao(msg, ctx), false);
+  assert.equal(msg.chamadas.length, 0);
+});

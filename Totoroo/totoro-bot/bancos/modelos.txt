@@ -1,0 +1,21 @@
+Elogios:
+@usuario, hoje você tá muito {elogio}!
+
+Nossa, @usuario... c tá tão {elogio} hoje~
+
+Ai o @usuario é taao {elogio}!
+
+@usuario, seu {elogio}!
+
+Pqp @usuario me beija seu {elogio}
+
+Xingamentos:
+Olha só quem chegou: @usuario, o maior {xingamento} do servidor.
+
+@usuario, tu é um {xingamento}!
+
+@usuario, seu {xingamento}!
+
+Ah @usuario, cala a boca seu {xingamento}
+
+@usuario, tu é mó {xingamento}!
