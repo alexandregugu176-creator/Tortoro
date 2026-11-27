@@ -119,7 +119,7 @@ class SonsStore {
       const saidaBase = path.join(caminhos.tmp, `${id}-out`);
       let convertido = null;
       try {
-        await this.baixar(url, bruto, { maxBytes: limites.MAX_SOM_BYTES, ...this.opcoesDownload });
+        await this.baixar(url, bruto, { maxBytes: limites.MAX_SOM_BYTES, maxSegundos: limites.MAX_SOM_SEGUNDOS, ytDlpPath: path.join(caminhos.dados, 'bin', 'yt-dlp'), ...this.opcoesDownload });
         const r = await this.preparar(bruto, saidaBase, { maxSegundos: limites.MAX_SOM_SEGUNDOS });
         convertido = r.arquivo;
         const nomeFinal = `${nome}.${r.extensao}`;

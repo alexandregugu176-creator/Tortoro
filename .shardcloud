@@ -1,0 +1,5 @@
+DISPLAY_NAME=totoro-bot
+DESCRIPTION=Bot Discord Totoro
+MAIN=src/index.js
+MEMORY=300
+VERSION=LATEST
