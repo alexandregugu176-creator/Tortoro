@@ -55,18 +55,45 @@ test('~bomdia marca quem chamou no canal; ~kenny responde à mensagem', async ()
   const { ctx } = contexto();
   const b = await rodar('~bomdia', ctx, { autor: A });
   assert.equal(b.chamadas[0].tipo, 'send');
-  assert.equal(b.chamadas[0].content, `Bom dia, <@${A}>!`);
+  assert.equal(b.chamadas[0].content, `Bom diaa, <@${A}>~! Espero que seu dia seja bem lindinho~ 🌸✨`);
   const k = await rodar('~KENNY', ctx);
   assert.equal(k.chamadas[0].tipo, 'reply');
-  assert.equal(k.chamadas[0].content, 'Bom dia, menino do Bom Dia!');
+  assert.equal(k.chamadas[0].content, 'Bom diaa, menino do Bom Dia~! (｡•̀ᴗ-)✧🌸');
+});
+
+test('~bdtest dispara bomdia.enviarTeste, avisa se estiver em outro canal e apaga a mensagem do comando', async () => {
+  let testes = 0;
+  const { ctx } = contexto({
+    bomdia: { enviarTeste: async () => { testes++; return 'ok'; } },
+  });
+  const outro = await rodar('~bdtest', ctx);
+  assert.equal(testes, 1);
+  assert.equal(outro.deletada, true);
+  assert.match(outro.chamadas[0].content, /<#111111111111111111>/);
+
+  // Mesmo canal do bomdia: envia sem poluir com aviso extra, e apaga o comando
+  const mesmo = mensagem({ conteudo: '~bdtest' });
+  mesmo.channelId = '111111111111111111';
+  await tratar(mesmo, ctx);
+  assert.equal(testes, 2);
+  assert.equal(mesmo.deletada, true);
+  assert.equal(mesmo.chamadas.length, 0);
 });
 
 test('~musica, ~ff e ~letra sorteiam dos bancos', async () => {
   const { ctx } = contexto({ rnd: () => 0 });
-  assert.equal((await rodar('~musica', ctx)).chamadas[0].content, 'vc deveria ouvir Rock hoje!');
+  assert.equal((await rodar('~musica', ctx)).chamadas[0].content, 'Acho que vc deveria ouvir **Rock** hoje, nya~ ♪(´▽｀)');
   assert.match((await rodar('~ff', ctx)).chamadas[0].content, /hipopótamo/);
   const letra = (await rodar('~letra', ctx)).chamadas[0].content;
   assert.match(letra, /KARNIVAL$/);
+});
+
+test('comandos de banco (~musica, ~ff, ~letra, ~elogiar) não repetem as 2 últimas respostas', async () => {
+  const { ctx } = contexto({ rnd: () => 0 });
+  const r1 = (await rodar('~ff', ctx)).chamadas[0].content;
+  const r2 = (await rodar('~ff', ctx)).chamadas[0].content;
+  const r3 = (await rodar('~ff', ctx)).chamadas[0].content;
+  assert.equal(new Set([r1, r2, r3]).size, 3);
 });
 
 test('~letra mantém as quebras de linha', async () => {
@@ -78,7 +105,7 @@ test('~letra mantém as quebras de linha', async () => {
 
 test('~escolhe: vírgula como separador, mínimo de duas opções não vazias', async () => {
   const { ctx } = contexto({ rnd: () => 0.99 });
-  assert.equal((await rodar('~escolhe pizza, sushi, hambúrguer', ctx)).chamadas[0].content, 'Eu escolho: **hambúrguer**');
+  assert.equal((await rodar('~escolhe pizza, sushi, hambúrguer', ctx)).chamadas[0].content, 'Eto... eu escolho: **hambúrguer**~! ✨');
   assert.match((await rodar('~escolhe pizza', ctx)).chamadas[0].content, /pelo menos duas opções/);
   assert.match((await rodar('~escolhe pizza, , ', ctx)).chamadas[0].content, /pelo menos duas opções/);
   assert.match((await rodar('~escolhe', ctx)).chamadas[0].content, /pelo menos duas opções/);
@@ -96,15 +123,19 @@ test('~escolhe: @everyone e cargos são neutralizados e nada é pingado', async 
   assert.ok(!r.chamadas[0].content.includes('<@&'));
 });
 
-test('~elogiar: exatamente um alvo; combina modelo e expressão', async () => {
+test('~elogiar: exatamente um alvo; combina modelo e expressão e apaga o comando', async () => {
   const { ctx } = contexto({ rnd: () => 0 });
   const ok = await rodar(`~elogiar <@${B}>`, ctx, { mencoes: [B] });
   assert.equal(ok.chamadas[0].content, `<@${B}>, hoje você tá muito Abençoado!`);
   assert.deepEqual(ok.chamadas[0].allowedMentions.users, [B]);
+  assert.equal(ok.deletada, true);
 
-  assert.match((await rodar('~elogiar', ctx)).chamadas[0].content, /exatamente uma pessoa/);
+  const zero = await rodar('~elogiar', ctx);
+  assert.match(zero.chamadas[0].content, /exatamente uma pessoa/);
+  assert.equal(zero.deletada, false);
   const dois = await rodar(`~elogiar <@${B}> <@${C}>`, ctx, { mencoes: [B, C] });
   assert.match(dois.chamadas[0].content, /exatamente uma pessoa/);
+  assert.equal(dois.deletada, false);
 });
 
 test('~elogiar: marcar o próprio autor ou um bot passa', async () => {
@@ -124,11 +155,12 @@ test('~xingar: sem marcação ou com mais de uma, mostra o uso e não xinga', as
   assert.ok(![...zero.chamadas, ...dois.chamadas].some((c) => c.tipo === 'send'));
 });
 
-test('~xingar: frase com xingamento sorteado e menção só ao alvo', async () => {
+test('~xingar: frase com xingamento sorteado, menção só ao alvo e apaga o comando', async () => {
   const { ctx } = contexto({ rnd: () => 0 });
   const msg = await rodar(`~xingar <@${B}>`, ctx, { mencoes: [B] });
   assert.equal(msg.chamadas[0].content, `Olha só quem chegou: <@${B}>, o maior Bobalhão do servidor.`);
   assert.deepEqual(msg.chamadas[0].allowedMentions.users, [B]);
+  assert.equal(msg.deletada, true);
 });
 
 test('~xingar: 1 por minuto por pessoa e 1 a cada 3 minutos por alvo', async () => {
@@ -167,20 +199,22 @@ test('~xingar bloqueado não gasta o limite', async () => {
   assert.equal((await xingar(A, B)).chamadas[0].tipo, 'send');
 });
 
-test('~implicar sem texto: DM "está te chamando"', async () => {
+test('~implicar sem texto: DM "está te chamando" e apaga o comando', async () => {
   const { ctx } = contexto();
   const msg = await rodar(`~implicar <@${B}>`, ctx, { autor: A, nome: 'Lekk', mencoes: [B] });
-  assert.equal(msg.usuarios.get(B).enviadas[0].content, 'Ei! Lekk está te chamando!');
+  assert.equal(msg.usuarios.get(B).enviadas[0].content, 'Oii~! Lekk está te chamando, nya~! 🌸');
   assert.equal(msg.chamadas.length, 1);
   assert.equal(msg.chamadas[0].tipo, 'reply');
+  assert.equal(msg.deletada, true);
 });
 
 test('~implicar com texto: DM "mandou dizer que ..."', async () => {
   const { ctx } = contexto();
   const msg = await rodar(`~implicar <@${B}> vem jogar @everyone`, ctx, { nome: 'Lekk', mencoes: [B] });
   const dm = msg.usuarios.get(B).enviadas[0];
-  assert.equal(dm.content, 'Ei! Lekk mandou dizer que vem jogar @​everyone');
+  assert.equal(dm.content, 'Oii~! Lekk mandou dizer que vem jogar @​everyone ✨');
   assert.deepEqual(dm.allowedMentions, { parse: [] });
+  assert.equal(msg.deletada, true);
 });
 
 test('~implicar: exatamente um destinatário e até 300 caracteres', async () => {
@@ -220,12 +254,13 @@ test('~implicar: DM fechada avisa no canal sem expor o texto e não gasta o limi
   const fechada = { id: B, send: async () => { throw Object.assign(new Error('Cannot send messages to this user'), { code: 50007 }); } };
   const msg = await rodar(`~implicar <@${B}> segredo importante`, ctx, { mencoes: [fechada] });
   assert.equal(msg.chamadas.length, 1);
-  assert.match(msg.chamadas[0].content, /Não consegui mandar a DM/);
+  assert.match(msg.chamadas[0].content, /não consegui mandar a DM/i);
   assert.ok(!msg.chamadas[0].content.includes('segredo'));
+  assert.equal(msg.deletada, true);
 
   // tentar de novo logo em seguida não é barrado por cooldown
   const outra = await rodar(`~implicar <@${B}> oi`, ctx, { mencoes: [{ id: B }] });
-  assert.match(outra.chamadas[0].content, /mandei a DM/);
+  assert.match(outra.chamadas[0].content, /mandei a DM/i);
 });
 
 test('comando desconhecido que não é som: silêncio', async () => {
@@ -238,7 +273,7 @@ test('erro inesperado vira aviso genérico, sem vazar detalhes', async () => {
   const { ctx } = contexto();
   ctx.bancos = { get: () => { throw new Error('segredo interno'); } };
   const msg = await rodar('~ff', ctx);
-  assert.match(msg.chamadas[0].content, /Deu algum problema/);
+  assert.match(msg.chamadas[0].content, /deu algum probleminha/i);
   assert.ok(!msg.chamadas[0].content.includes('segredo'));
 });
 
@@ -248,5 +283,5 @@ test('mensagem de menção ao Totoro passa pelo roteador; comando com menção a
   assert.match(mencao.chamadas[0].content, new RegExp(`<@${A}>`));
   const cmd = await rodar(`~kenny <@${BOT}>`, ctx);
   assert.equal(cmd.chamadas.length, 1);
-  assert.equal(cmd.chamadas[0].content, 'Bom dia, menino do Bom Dia!');
+  assert.equal(cmd.chamadas[0].content, 'Bom diaa, menino do Bom Dia~! (｡•̀ᴗ-)✧🌸');
 });

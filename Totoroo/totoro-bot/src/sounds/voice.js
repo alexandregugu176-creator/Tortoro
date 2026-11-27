@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const { UserError } = require('../util/errors');
 const { log: logPadrao } = require('../util/log');
 
-const MSG_SAIDA = 'Fiquei sozinho por aqui… vou embora.';
+const MSG_SAIDA = 'Fiquei sozinho por aqui… vou indo embora, tchauzinho~ (｡•́︿•̀｡)';
 
 /**
  * Controla a conexão de voz e a reprodução. Sem fila: se algo já está tocando (ou entrando na call),
@@ -111,7 +111,7 @@ class VoiceManager {
       await entersState(conexao, VoiceConnectionStatus.Ready, 20_000);
     } catch {
       if (this.conexao === conexao) this.sair();
-      throw new UserError('Não consegui entrar na sua call. Confira se tenho permissão de conectar e falar nela.');
+      throw new UserError('Aww, não consegui entrar na sua call~ Confira se tenho permissão de conectar e falar nela, tá bom? (｡•́︿•̀｡)');
     }
     return conexao;
   }
@@ -132,11 +132,11 @@ class VoiceManager {
    */
   async tocar({ guild, canalVoz, nome, canalTexto }) {
     const { AudioPlayerStatus, StreamType, createAudioResource } = this.lib;
-    if (this.ocupado) throw new UserError('Já estou tocando um som. Espera ele acabar e pede de novo.');
+    if (this.ocupado) throw new UserError('Já estou tocando um som agora, nya~! Espera ele acabar e pede de novo~ ♪');
     const caminho = this.sons.caminho(nome);
-    if (!caminho || !fs.existsSync(caminho)) throw new UserError(`Não encontrei o som "${nome}".`);
-    if (canalVoz.joinable === false) throw new UserError('Não consigo entrar nesse canal de voz (sem permissão ou lotado).');
-    if (canalVoz.speakable === false) throw new UserError('Não tenho permissão de falar nesse canal de voz.');
+    if (!caminho || !fs.existsSync(caminho)) throw new UserError(`Aww, não encontrei o som "${nome}"~ (｡•́︿•̀｡)`);
+    if (canalVoz.joinable === false) throw new UserError('Não consigo entrar nesse canal de voz (sem permissão ou lotado), poxa~ (｡•́︿•̀｡)');
+    if (canalVoz.speakable === false) throw new UserError('Não tenho permissão de falar nesse canal de voz, nya~ (｡•́︿•̀｡)');
 
     this.ocupado = true;
     this.limparTimer();
@@ -182,7 +182,7 @@ class VoiceManager {
       player.play(recurso);
       await terminou;
       fluxo.destroy();
-      if (falhou) throw new UserError('Não consegui tocar esse som.');
+      if (falhou) throw new UserError('Aww, não consegui tocar esse som~ (｡•́︿•̀｡)');
     } finally {
       this.tocando = null;
       this.ocupado = false;

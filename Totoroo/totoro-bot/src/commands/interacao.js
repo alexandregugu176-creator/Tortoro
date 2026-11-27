@@ -1,7 +1,7 @@
 'use strict';
 
-const { sortear, neutralizarMencoes, idsMencionados, removerMencoesDeUsuario, formatarDuracao } = require('../util/text');
-const { responder, enviar } = require('../util/reply');
+const { neutralizarMencoes, idsMencionados, removerMencoesDeUsuario, formatarDuracao } = require('../util/text');
+const { responder, enviar, apagarComando } = require('../util/reply');
 const { UserError } = require('../util/errors');
 
 const MIN = 60 * 1000;
@@ -13,15 +13,14 @@ function alvosDe(message) {
 }
 
 function avisoDeEspera(r, verbo) {
-  const quem = r.rotulo === 'alvo' ? 'Essa pessoa já foi alvo há pouco' : 'Calma aí';
-  return `${quem}. Tenta ${verbo} de novo em ${formatarDuracao(r.restanteMs)}.`;
+  const quem = r.rotulo === 'alvo' ? 'Calminha~ Essa pessoa já foi alvo há pouquinho' : 'Calma aí, nya~';
+  return `${quem}! Tenta ${verbo} de novo em ${formatarDuracao(r.restanteMs)}~ (´• ω •\`)`;
 }
 
 /** ~elogiar e ~xingar: dois sorteios independentes (frase-modelo e expressão). */
 function montarFrase(ctx, tipo, alvoId) {
-  const modelos = ctx.bancos.get('modelos');
-  const modelo = sortear(tipo === 'elogio' ? modelos.elogios : modelos.xingamentos, ctx.rnd);
-  const expressao = sortear(ctx.bancos.get(tipo === 'elogio' ? 'elogios' : 'xingamentos'), ctx.rnd);
+  const modelo = ctx.bancos.sortear(tipo === 'elogio' ? 'modelos.elogios' : 'modelos.xingamentos', ctx.rnd);
+  const expressao = ctx.bancos.sortear(tipo === 'elogio' ? 'elogios' : 'xingamentos', ctx.rnd);
   const marcador = tipo === 'elogio' ? '{elogio}' : '{xingamento}';
   return modelo
     .replaceAll('@usuario', () => `<@${alvoId}>`)
@@ -33,9 +32,10 @@ const comandos = {
     run: async (message, _args, ctx) => {
       const alvos = alvosDe(message);
       if (alvos.length !== 1) {
-        throw new UserError(`Marque exatamente uma pessoa. Ex.: \`${ctx.prefixo}elogiar @fulano\``);
+        throw new UserError(`Marque exatamente uma pessoa, poxa~! Ex.: \`${ctx.prefixo}elogiar @fulano\``);
       }
       await enviar(message, montarFrase(ctx, 'elogio', alvos[0]), [alvos[0]]);
+      await apagarComando(message, ctx);
     },
   },
 
@@ -43,7 +43,7 @@ const comandos = {
     run: async (message, _args, ctx) => {
       const alvos = alvosDe(message);
       if (alvos.length !== 1) {
-        throw new UserError(`Marque exatamente uma pessoa. Ex.: \`${ctx.prefixo}xingar @fulano\``);
+        throw new UserError(`Marque exatamente uma pessoa, tá bom~? Ex.: \`${ctx.prefixo}xingar @fulano\``);
       }
       const alvo = alvos[0];
       const reserva = ctx.cooldowns.reservar([
@@ -57,6 +57,7 @@ const comandos = {
         reserva.liberar();
         throw e;
       }
+      await apagarComando(message, ctx);
     },
   },
 
@@ -64,12 +65,12 @@ const comandos = {
     run: async (message, args, ctx) => {
       const alvos = alvosDe(message);
       if (alvos.length !== 1) {
-        throw new UserError(`Marque exatamente uma pessoa. Ex.: \`${ctx.prefixo}implicar @fulano\` ou \`${ctx.prefixo}implicar @fulano vem jogar\``);
+        throw new UserError(`Marque exatamente uma pessoa, nya~! Ex.: \`${ctx.prefixo}implicar @fulano\` ou \`${ctx.prefixo}implicar @fulano vem jogar\``);
       }
       const alvoId = alvos[0];
       const texto = removerMencoesDeUsuario(args).trim();
       if (texto.length > MAX_TEXTO_IMPLICAR) {
-        throw new UserError(`A mensagem pode ter no máximo ${MAX_TEXTO_IMPLICAR} caracteres (a sua tem ${texto.length}).`);
+        throw new UserError(`A mensagem pode ter no máximo ${MAX_TEXTO_IMPLICAR} caracteres, tá bom~? (a sua tem ${texto.length}) (｡•́︿•̀｡)`);
       }
 
       const reserva = ctx.cooldowns.reservar([
@@ -80,8 +81,8 @@ const comandos = {
 
       const nome = neutralizarMencoes(message.member?.displayName ?? message.author.username);
       const conteudo = texto
-        ? `Ei! ${nome} mandou dizer que ${neutralizarMencoes(texto)}`
-        : `Ei! ${nome} está te chamando!`;
+        ? `Oii~! ${nome} mandou dizer que ${neutralizarMencoes(texto)} ✨`
+        : `Oii~! ${nome} está te chamando, nya~! 🌸`;
 
       try {
         const usuario = message.mentions.users.get(alvoId);
@@ -90,10 +91,12 @@ const comandos = {
         reserva.liberar();
         ctx.log?.warn?.('DM de ~implicar falhou:', e?.code ?? e?.message);
         // Não repete o texto no canal.
-        await responder(message, 'Não consegui mandar a DM pra essa pessoa (as mensagens diretas dela devem estar fechadas).');
+        await responder(message, 'Aww, não consegui mandar a DM pra essa pessoa (as mensagens diretas dela devem estar fechadas)~ (｡•́︿•̀｡)');
+        await apagarComando(message, ctx);
         return;
       }
-      await responder(message, 'Pronto, mandei a DM.');
+      await responder(message, 'Prontinho~! Mandei a DM com carinho~ 💌✨');
+      await apagarComando(message, ctx);
     },
   },
 };

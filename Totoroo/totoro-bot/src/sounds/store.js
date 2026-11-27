@@ -90,18 +90,18 @@ class SonsStore {
 
   validarNome(brutoNome) {
     const nome = normalizarNome(brutoNome);
-    if (!nome) throw new UserError('Faltou o nome do som.');
+    if (!nome) throw new UserError('Faltou o nome do som, nya~ (｡•́︿•̀｡)');
     if (!PADRAO_NOME.test(nome)) {
-      throw new UserError('O nome do som só pode ter letras (sem acento), números e hífens, até 32 caracteres, e não pode começar com hífen.');
+      throw new UserError('O nome do som só pode ter letras (sem acento), números e hífens, até 32 caracteres, e não pode começar com hífen, tá bom~?');
     }
-    if (this.reservados.has(nome)) throw new UserError(`"${nome}" é o nome de um comando do Totoro. Escolha outro nome.`);
+    if (this.reservados.has(nome)) throw new UserError(`"${nome}" já é o nome de um comando do Totoro~! Escolha outro nome, nya~`);
     return nome;
   }
 
   verificarDisponibilidade(nome) {
-    if (this.sons.has(nome)) throw new UserError(`Já existe um som chamado "${nome}". Escolha outro nome ou peça para remover o antigo.`);
+    if (this.sons.has(nome)) throw new UserError(`Já existe um som chamado "${nome}"~! Escolha outro nome ou peça para remover o antigo, tá bom?`);
     if (this.sons.size >= this.config.limites.MAX_SONS) {
-      throw new UserError(`O soundboard já está cheio (${this.config.limites.MAX_SONS} sons). Remova um com ~remsom antes de adicionar outro.`);
+      throw new UserError(`O soundboard já está cheinho (${this.config.limites.MAX_SONS} sons)~ Remova um com ~remsom antes de adicionar outro, nya~`);
     }
   }
 
@@ -144,10 +144,10 @@ class SonsStore {
 
   async remover(nomeBruto) {
     const nome = normalizarNome(nomeBruto);
-    if (!nome) throw new UserError('Faltou o nome do som.');
+    if (!nome) throw new UserError('Faltou o nome do som, nya~ (｡•́︿•̀｡)');
     return this.trava.executar(async () => {
       const info = this.sons.get(nome);
-      if (!info) throw new UserError(`Não existe um som chamado "${nome}".`);
+      if (!info) throw new UserError(`Não existe um som chamado "${nome}", nya~`);
       this.sons.delete(nome);
       try {
         this.salvarIndice();

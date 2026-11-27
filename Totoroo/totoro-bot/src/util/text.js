@@ -4,6 +4,19 @@ const LIMITE_DISCORD = 2000;
 
 const sortear = (lista, rnd = Math.random) => lista[Math.floor(rnd() * lista.length)];
 
+/**
+ * Sorteia um item de `lista` evitando repetir os últimos itens de `ultimas` (do mais antigo ao mais recente).
+ * Se não restarem opções (ex.: banco pequeno), relaxa removendo primeiro os itens mais antigos do histórico.
+ */
+function sortearSemRepetir(lista, ultimas = [], rnd = Math.random) {
+  for (let i = 0; i < ultimas.length; i++) {
+    const bloquear = ultimas.slice(i);
+    const candidatas = lista.filter((item) => !bloquear.includes(item));
+    if (candidatas.length) return sortear(candidatas, rnd);
+  }
+  return sortear(lista, rnd);
+}
+
 function truncar(texto, max = LIMITE_DISCORD) {
   const s = String(texto);
   return s.length <= max ? s : s.slice(0, max - 1) + '…';
@@ -52,6 +65,7 @@ function formatarDuracao(ms) {
 module.exports = {
   LIMITE_DISCORD,
   sortear,
+  sortearSemRepetir,
   truncar,
   normalizar,
   idsMencionados,

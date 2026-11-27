@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { normalizar, LIMITE_DISCORD } = require('./util/text');
+const { normalizar, sortearSemRepetir, LIMITE_DISCORD } = require('./util/text');
 const { log: logPadrao } = require('./util/log');
 
 const MAX_ENTRADA = 1900;
@@ -181,6 +181,7 @@ class Bancos {
     this.intervaloVerificacaoMs = intervaloVerificacaoMs;
     this.atrasoRecargaMs = atrasoRecargaMs;
     this.dados = new Map();
+    this.historico = new Map();
     this.assinaturas = new Map();
     this.pendentes = new Map();
     this.watcher = null;
@@ -286,6 +287,26 @@ class Bancos {
   get(nome) {
     if (!this.dados.has(nome)) throw new Error(`Banco desconhecido: ${nome}`);
     return this.dados.get(nome);
+  }
+
+  /** Resolve "banco" ou "banco.secao" para a lista de entradas correspondente. */
+  _resolverLista(chave) {
+    const [nome, secao] = String(chave).split('.');
+    const dados = this.get(nome);
+    const lista = secao ? dados?.[secao] : dados;
+    if (!Array.isArray(lista) || !lista.length) {
+      throw new Error(`Banco ou seção inválida para sorteio: ${chave}`);
+    }
+    return lista;
+  }
+
+  /** Sorteia uma entrada evitando repetir as 2 últimas escolhas daquele banco/seção. */
+  sortear(chave, rnd = Math.random) {
+    const lista = this._resolverLista(chave);
+    const ultimas = this.historico.get(chave) ?? [];
+    const escolhida = sortearSemRepetir(lista, ultimas, rnd);
+    this.historico.set(chave, [...ultimas, escolhida].slice(-2));
+    return escolhida;
   }
 }
 

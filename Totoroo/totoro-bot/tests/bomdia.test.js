@@ -7,6 +7,7 @@ const { BomDiaAutomatico, partesNoFuso, devoEnviar, escolherMensagem } = require
 const { bancosReais, configDeTeste, pastaTemp, silencioso } = require('./helpers');
 
 const FUSO = 'America/Sao_Paulo';
+const CARGO_BOMDIA = '1289356378430902395';
 // Horário de Brasília = UTC-3 (sem horário de verão desde 2019)
 const brt = (iso) => new Date(`${iso}-03:00`);
 
@@ -65,10 +66,10 @@ test('antes das 6h não envia; às 6h envia e grava o estado', async () => {
   relogio.t = brt('2026-11-27T06:00:00');
   assert.equal(await bomdia.verificar(), true);
   assert.equal(enviados.length, 1);
-  assert.deepEqual(enviados[0].allowedMentions, { parse: [] });
+  assert.deepEqual(enviados[0].allowedMentions, { parse: [], roles: [CARGO_BOMDIA] });
   const estado = lerEstado(config);
   assert.equal(estado.ultimoDia, '2026-11-27');
-  assert.equal(estado.ultimaMensagem, enviados[0].content);
+  assert.equal(enviados[0].content, `<@&${CARGO_BOMDIA}>\n${estado.ultimaMensagem}`);
 });
 
 test('não envia duas vezes no mesmo dia, mesmo depois de reiniciar (estado em arquivo)', async () => {
@@ -99,16 +100,18 @@ test('bot offline às 6h: ao voltar mais tarde envia só o bom dia de hoje (dias
   assert.equal(lerEstado(config).ultimoDia, '2026-11-27');
 });
 
-test('não repete a última mensagem do dia anterior', async () => {
+test('não repete as duas últimas mensagens enviadas (inclusive entre reinícios)', async () => {
   const banco = bancosReais().get('bomdia');
   for (let i = 0; i < 30; i++) {
-    const ultima = banco[i % banco.length];
+    const ultima1 = banco[i % banco.length];
+    const ultima2 = banco[(i + 1) % banco.length];
     const { bomdia, enviados } = montar({
       agora: brt('2026-11-27T06:00:00'),
-      estadoInicial: { ultimoDia: '2026-11-26', ultimaMensagem: ultima },
+      estadoInicial: { ultimoDia: '2026-11-26', ultimaMensagem: ultima2, ultimasMensagens: [ultima1, ultima2] },
     });
     await bomdia.verificar();
-    assert.notEqual(enviados[0].content, ultima);
+    assert.notEqual(enviados[0].content, `<@&${CARGO_BOMDIA}>\n${ultima1}`);
+    assert.notEqual(enviados[0].content, `<@&${CARGO_BOMDIA}>\n${ultima2}`);
   }
 });
 
@@ -153,6 +156,22 @@ test('mensagem do bom dia árabe/acentuada sai intacta', async () => {
   const bancos = bancosReais();
   bomdia.rnd = () => 0.999; // última entrada do banco (a em árabe)
   await bomdia.verificar();
-  assert.equal(enviados[0].content, bancos.get('bomdia').at(-1));
+  assert.equal(enviados[0].content, `<@&${CARGO_BOMDIA}>\n${bancos.get('bomdia').at(-1)}`);
   assert.match(enviados[0].content, /[؀-ۿ]/);
+});
+
+test('enviarTeste (~bdtest) envia como se fosse 6h sem bloquear o agendamento do dia', async () => {
+  const { bomdia, enviados, config } = montar({ agora: brt('2026-11-27T04:00:00') });
+  await bomdia.enviarTeste();
+  assert.equal(enviados.length, 1);
+  assert.deepEqual(enviados[0].allowedMentions, { parse: [], roles: [CARGO_BOMDIA] });
+  assert.match(enviados[0].content, new RegExp(`^<@&${CARGO_BOMDIA}>\\n`));
+  const estado = lerEstado(config);
+  assert.equal(estado.ultimoDia, undefined);
+  assert.equal(estado.ultimasMensagens.length, 1);
+
+  // Não repete as 2 últimas em testes seguidos
+  await bomdia.enviarTeste();
+  await bomdia.enviarTeste();
+  assert.equal(new Set(enviados.map((e) => e.content)).size, 3);
 });

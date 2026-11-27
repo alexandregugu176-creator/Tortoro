@@ -54,12 +54,13 @@ function mensagem({
   );
   const canal = { id: 'canal-texto', send: async (o) => chamadas.push({ tipo: 'send', ...o }) };
   const guild = { id: guildId, voiceAdapterCreator: () => ({}) };
-  return {
+  const msg = {
     content: conteudo,
     author: { id: autor, bot, username: nome },
     webhookId: null,
     system: false,
     guild,
+    channelId: canal.id,
     channel: canal,
     member: {
       displayName: nome,
@@ -74,9 +75,14 @@ function mensagem({
       return respondida;
     },
     reply: async (o) => chamadas.push({ tipo: 'reply', ...o }),
+    delete: async () => {
+      msg.deletada = true;
+    },
+    deletada: false,
     chamadas,
     usuarios,
   };
+  return msg;
 }
 
 function contexto(extra = {}) {

@@ -74,3 +74,35 @@ test('mensagem sem menção ao Totoro é ignorada', async () => {
   assert.equal(await responderMencao(msg, ctx), false);
   assert.equal(msg.chamadas.length, 0);
 });
+
+test('recurso secreto: usuário 846805378607218738 perguntando com "down"', async () => {
+  const TRONCO = '846805378607218738';
+  const { ctx } = contexto();
+
+  const msg = mensagem({ conteudo: m('o server tá DOWN?'), autor: TRONCO });
+  assert.equal(await responderMencao(msg, ctx), true);
+  assert.equal(msg.chamadas[0].content, 'Vai se fuder tronco seu maldito');
+
+  const semPergunta = mensagem({ conteudo: m('o server tá down'), autor: TRONCO });
+  await responderMencao(semPergunta, ctx);
+  assert.notEqual(semPergunta.chamadas[0].content, 'Vai se fuder tronco seu maldito');
+
+  const palavraParecida = mensagem({ conteudo: m('posso fazer download?'), autor: TRONCO });
+  await responderMencao(palavraParecida, ctx);
+  assert.notEqual(palavraParecida.chamadas[0].content, 'Vai se fuder tronco seu maldito');
+
+  const outroUsuario = mensagem({ conteudo: m('tá down?'), autor: '123456789012345678' });
+  await responderMencao(outroUsuario, ctx);
+  assert.notEqual(outroUsuario.chamadas[0].content, 'Vai se fuder tronco seu maldito');
+});
+
+test('menções não repetem as 2 últimas respostas do mesmo banco', async () => {
+  const { ctx } = contexto({ rnd: () => 0 });
+  const respostas = [];
+  for (let i = 0; i < 3; i++) {
+    const msg = mensagem({ conteudo: m('vai chover?'), autor: '123456789012345678' });
+    await responderMencao(msg, ctx);
+    respostas.push(msg.chamadas[0].content);
+  }
+  assert.equal(new Set(respostas).size, 3);
+});

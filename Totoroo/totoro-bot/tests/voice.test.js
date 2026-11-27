@@ -166,7 +166,7 @@ test('2 minutos sem tocar: sai da call e avisa no canal do último pedido reprod
   assert.equal(avisos.length, 1);
   assert.equal(avisos[0].de, 'B');
   assert.equal(avisos[0].content, MSG_SAIDA);
-  assert.equal(MSG_SAIDA, 'Fiquei sozinho por aqui… vou embora.');
+  assert.equal(MSG_SAIDA, 'Fiquei sozinho por aqui… vou indo embora, tchauzinho~ (｡•́︿•̀｡)');
 });
 
 test('o tempo de inatividade conta a partir do fim do som e reinicia a cada novo som', async () => {
@@ -226,7 +226,7 @@ test('expulso da call durante o som: o pedido termina e o estado é limpo', asyn
 
 test('player travado: o limite de segurança encerra o pedido com erro', async () => {
   const { vm, guild, canalVoz, canalTexto } = montar({ limiteTocarMs: 40 });
-  await assert.rejects(vm.tocar({ guild, canalVoz: canalVoz(), nome: 'honk', canalTexto }), /Não consegui tocar/);
+  await assert.rejects(vm.tocar({ guild, canalVoz: canalVoz(), nome: 'honk', canalTexto }), /não consegui tocar/i);
   assert.equal(vm.tocandoAgora, null);
   vm.sair();
 });
@@ -234,7 +234,7 @@ test('player travado: o limite de segurança encerra o pedido com erro', async (
 test('falha ao entrar na call: avisa, não fica ocupado nem com conexão pendurada', async () => {
   const { vm, lib, guild, canalVoz, canalTexto } = montar();
   lib.falharEntrada = true;
-  await assert.rejects(vm.tocar({ guild, canalVoz: canalVoz(), nome: 'honk', canalTexto }), /Não consegui entrar na sua call/);
+  await assert.rejects(vm.tocar({ guild, canalVoz: canalVoz(), nome: 'honk', canalTexto }), /não consegui entrar na sua call/i);
   assert.equal(vm.estaNaCall(), false);
   lib.falharEntrada = false;
   const p = vm.tocar({ guild, canalVoz: canalVoz(), nome: 'honk', canalTexto });
@@ -249,7 +249,7 @@ test('canal sem permissão, som inexistente e arquivo sumido', async () => {
   const { vm, lib, guild, canalVoz, canalTexto } = montar();
   await assert.rejects(vm.tocar({ guild, canalVoz: canalVoz('v', { joinable: false }), nome: 'honk', canalTexto }), /Não consigo entrar/);
   await assert.rejects(vm.tocar({ guild, canalVoz: canalVoz('v', { speakable: false }), nome: 'honk', canalTexto }), /permissão de falar/);
-  await assert.rejects(vm.tocar({ guild, canalVoz: canalVoz(), nome: 'nao-existe', canalTexto }), /Não encontrei o som/);
+  await assert.rejects(vm.tocar({ guild, canalVoz: canalVoz(), nome: 'nao-existe', canalTexto }), /não encontrei o som/i);
   assert.equal(lib.conexoes.length, 0);
   assert.equal(vm.estaNaCall(), false);
 });

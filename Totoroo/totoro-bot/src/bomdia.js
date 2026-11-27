@@ -1,8 +1,10 @@
 'use strict';
 
 const { gravarJson, lerJson } = require('./util/atomic');
-const { sortear, neutralizarMencoes } = require('./util/text');
+const { sortearSemRepetir, neutralizarMencoes, truncar } = require('./util/text');
 const { log: logPadrao } = require('./util/log');
+
+const CARGO_BOMDIA_ID = '1289356378430902395';
 
 /** Data (AAAA-MM-DD) e hora no fuso informado, independente do fuso do servidor. */
 function partesNoFuso(data, fuso) {
@@ -24,10 +26,10 @@ function devoEnviar(partes, estado, horaAlvo) {
   return partes.hora >= horaAlvo && estado.ultimoDia !== partes.dia;
 }
 
-/** Sorteia sem repetir a última mensagem enviada (se ela ainda existir no banco). */
-function escolherMensagem(banco, ultima, rnd = Math.random) {
-  const candidatas = banco.filter((m) => m !== ultima);
-  return sortear(candidatas.length ? candidatas : banco, rnd);
+/** Sorteia sem repetir as últimas mensagens enviadas (aceita string única ou lista). */
+function escolherMensagem(banco, ultimas = [], rnd = Math.random) {
+  const bloqueadas = Array.isArray(ultimas) ? ultimas : ultimas ? [ultimas] : [];
+  return sortearSemRepetir(banco, bloqueadas.slice(-2), rnd);
 }
 
 class BomDiaAutomatico {
@@ -55,6 +57,34 @@ class BomDiaAutomatico {
     }
   }
 
+  async enviarMensagem({ atualizarDia = true, dia = null } = {}) {
+    const estado = this.lerEstado();
+    const ultimas = Array.isArray(estado.ultimasMensagens)
+      ? estado.ultimasMensagens
+      : estado.ultimaMensagem
+        ? [estado.ultimaMensagem]
+        : [];
+    const mensagem = escolherMensagem(this.bancos.get('bomdia'), ultimas, this.rnd);
+    const canal = await this.client.channels.fetch(this.config.bomdiaChannelId);
+    if (!canal?.isTextBased?.() || typeof canal.send !== 'function') {
+      throw new Error('O canal configurado em BOMDIA_CHANNEL_ID não é um canal de texto onde eu possa enviar.');
+    }
+    const conteudo = truncar(`<@&${CARGO_BOMDIA_ID}>\n${neutralizarMencoes(mensagem)}`);
+    await canal.send({ content: conteudo, allowedMentions: { parse: [], roles: [CARGO_BOMDIA_ID] } });
+    // O estado só é gravado depois do envio: se o envio falhar, tenta de novo.
+    const novasUltimas = [...ultimas, mensagem].slice(-2);
+    const novoEstado = { ...estado, ultimaMensagem: mensagem, ultimasMensagens: novasUltimas };
+    if (atualizarDia && dia) novoEstado.ultimoDia = dia;
+    gravarJson(this.config.caminhos.estado, novoEstado);
+    return mensagem;
+  }
+
+  async enviarTeste() {
+    const mensagem = await this.enviarMensagem({ atualizarDia: false });
+    this.log.info('Bom dia de teste (~bdtest) enviado.');
+    return mensagem;
+  }
+
   async verificar() {
     if (this.enviando) return false;
     const agora = this.agora();
@@ -66,14 +96,7 @@ class BomDiaAutomatico {
 
     this.enviando = true;
     try {
-      const mensagem = escolherMensagem(this.bancos.get('bomdia'), estado.ultimaMensagem, this.rnd);
-      const canal = await this.client.channels.fetch(this.config.bomdiaChannelId);
-      if (!canal?.isTextBased?.() || typeof canal.send !== 'function') {
-        throw new Error('O canal configurado em BOMDIA_CHANNEL_ID não é um canal de texto onde eu possa enviar.');
-      }
-      await canal.send({ content: neutralizarMencoes(mensagem), allowedMentions: { parse: [] } });
-      // O estado só é gravado depois do envio: se o envio falhar, tenta de novo.
-      gravarJson(this.config.caminhos.estado, { ultimoDia: partes.dia, ultimaMensagem: mensagem });
+      await this.enviarMensagem({ atualizarDia: true, dia: partes.dia });
       this.log.info(`Bom dia automático enviado (${partes.dia}).`);
       return true;
     } catch (e) {

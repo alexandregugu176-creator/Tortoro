@@ -119,3 +119,25 @@ test('monitor de arquivos recarrega sozinho ao salvar', async () => {
     b.parar();
   }
 });
+
+test('bancos.sortear não repete as duas últimas escolhas de cada banco ou seção', () => {
+  const dir = copiarBancos();
+  fs.writeFileSync(path.join(dir, 'estilos_musicais.txt'), 'A\n\nB\n\nC\n');
+  fs.writeFileSync(path.join(dir, 'fun_facts.txt'), 'X\n\nY\n');
+  const b = new Bancos({ dir, log: silencioso });
+  b.carregarTudo();
+
+  // Com 3 itens e rnd=0, nunca repete os 2 anteriores: A -> B -> C -> A -> B -> C
+  const seq3 = Array.from({ length: 6 }, () => b.sortear('estilos_musicais', () => 0));
+  assert.deepEqual(seq3, ['A', 'B', 'C', 'A', 'B', 'C']);
+
+  // Com 2 itens, relaxa para não travar e evita repetir o mais recente: X -> Y -> X -> Y
+  const seq2 = Array.from({ length: 4 }, () => b.sortear('fun_facts', () => 0));
+  assert.deepEqual(seq2, ['X', 'Y', 'X', 'Y']);
+
+  // Seções independentes (ex.: p_chaves.perguntas e p_chaves.afirmacoes)
+  const p1 = b.sortear('p_chaves.perguntas', () => 0);
+  const p2 = b.sortear('p_chaves.perguntas', () => 0);
+  const p3 = b.sortear('p_chaves.perguntas', () => 0);
+  assert.equal(new Set([p1, p2, p3]).size, 3);
+});

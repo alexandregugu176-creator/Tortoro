@@ -23,4 +23,13 @@ function enviar(message, conteudo, mencionar = []) {
   return message.channel.send(opcoes(conteudo, mencionar));
 }
 
-module.exports = { opcoes, responder, enviar };
+/** Apaga a mensagem que disparou o comando (ignora falha caso falte permissão). */
+async function apagarComando(message, ctx) {
+  try {
+    await message.delete?.();
+  } catch (e) {
+    ctx?.log?.warn?.('Não consegui apagar a mensagem do comando:', e?.message);
+  }
+}
+
+module.exports = { opcoes, responder, enviar, apagarComando };

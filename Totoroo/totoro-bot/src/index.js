@@ -49,7 +49,7 @@ function main() {
   });
 
   const bomdia = new BomDiaAutomatico({ client, bancos, config });
-  const ctx = { config, prefixo: config.prefixo, bancos, cooldowns, sons, voice, rnd: Math.random, log, botId: null };
+  const ctx = { config, prefixo: config.prefixo, bancos, cooldowns, sons, voice, bomdia, rnd: Math.random, log, botId: null };
 
   client.once(Events.ClientReady, (c) => {
     ctx.botId = c.user.id;

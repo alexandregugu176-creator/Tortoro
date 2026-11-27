@@ -203,7 +203,7 @@ test('limite de 20 sons: o 21º é recusado até alguém remover um', async () =
   });
   for (let i = 1; i <= 20; i++) await store.adicionar({ nome: `som${i}`, url: 'http://x' });
   assert.equal(store.lista().length, 20);
-  await assert.rejects(store.adicionar({ nome: 'extra', url: 'http://x' }), /cheio \(20 sons\)/);
+  await assert.rejects(store.adicionar({ nome: 'extra', url: 'http://x' }), /cheinho \(20 sons\)/);
   await store.remover('som7');
   await store.adicionar({ nome: 'extra', url: 'http://x' });
   assert.equal(store.lista().length, 20);

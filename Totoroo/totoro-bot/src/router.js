@@ -15,7 +15,7 @@ function lerComando(conteudo, prefixo) {
 
 async function tocarSom(message, nome, ctx) {
   const canalVoz = message.member?.voice?.channel;
-  if (!canalVoz) throw new UserError('Entre em um canal de voz primeiro e peça de novo.');
+  if (!canalVoz) throw new UserError('Entre em um canal de voz primeiro e peça de novo, nya~ 🎧✨');
   await ctx.voice.tocar({ guild: message.guild, canalVoz, nome, canalTexto: message.channel });
 }
 
@@ -41,7 +41,7 @@ async function tratar(message, ctx) {
       return;
     }
     ctx.log.error(`Erro ao tratar "${(message.content ?? '').slice(0, 40)}":`, e);
-    await responder(message, 'Deu algum problema aqui. Tenta de novo daqui a pouco.').catch(() => {});
+    await responder(message, 'Aww, deu algum probleminha aqui~ Tenta de novo daqui a pouquinho, tá bom? (｡•́︿•̀｡)').catch(() => {});
   }
 }
 
