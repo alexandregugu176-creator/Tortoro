@@ -1,8 +1,11 @@
 'use strict';
 
-const { sortear, neutralizarMencoes } = require('../util/text');
+const { sortear, neutralizarMencoes, idsMencionados } = require('../util/text');
 const { responder, enviar, apagarComando } = require('../util/reply');
 const { UserError } = require('../util/errors');
+const { parseDDMM } = require('../aniversario');
+
+const KENNY_USER_ID = '1196628008572813424';
 
 function ajuda(p) {
   return [
@@ -18,6 +21,7 @@ function ajuda(p) {
     `\`${p}elogiar @pessoa\` – mando um elogio fofo no canal~`,
     `\`${p}xingar @pessoa\` – xingo alguém no canal (bem leviano, tá?)`,
     `\`${p}implicar @pessoa [mensagem]\` – mando uma DM secreta~ Ex.: \`${p}implicar @fulano vem jogar\``,
+    `\`${p}aniversario @pessoa dd/mm\` – registro o aniversário de alguém~ 🎂`,
     `\`${p}addsom <nome> [link]\` – adiciono um som novo (link direto, anexo, ou respondendo uma mensagem com anexo)~`,
     `\`${p}remsom <nome>\` – removo um som (só quem tem o cargo, tá bom?)`,
     `\`${p}<nome do som>\` – toco um som na sua call~ Ex.: \`${p}honk\``,
@@ -48,7 +52,31 @@ const comandos = {
   },
 
   kenny: {
-    run: (message) => responder(message, 'Bom diaa, menino do Bom Dia~! (｡•̀ᴗ-)✧🌸'),
+    run: (message) => {
+      if (message.author.id !== KENNY_USER_ID) {
+        return responder(message, 'Você não é o menino do bom dia, baka!');
+      }
+      return responder(message, 'Bom diaa, menino do Bom Dia~! (｡•̀ᴗ-)✧🌸');
+    },
+  },
+
+  aniversario: {
+    run: async (message, args, ctx) => {
+      if (!ctx.aniversarios) throw new UserError('O sistema de aniversários ainda não tá prontinho, nya~ (｡•́︿•̀｡)');
+      const alvos = idsMencionados(message.content).filter((id) => message.mentions?.users?.has(id));
+      const partes = args.replace(/<@!?\d{15,25}>/g, '').trim();
+      if (alvos.length !== 1 || !partes) {
+        throw new UserError(`Use assim, nya~: \`${ctx.prefixo}aniversario @pessoa dd/mm\` 🎂`);
+      }
+      const data = parseDDMM(partes);
+      if (!data) {
+        throw new UserError('Essa data não parece válida, nya~ Use o formato dd/mm (ex.: 25/12) 🎂');
+      }
+      ctx.aniversarios.registrar(alvos[0], data.dia, data.mes);
+      const diaStr = String(data.dia).padStart(2, '0');
+      const mesStr = String(data.mes).padStart(2, '0');
+      return responder(message, `Prontinho~! Registrei o aniversário de <@${alvos[0]}> em ${diaStr}/${mesStr}~ 🎂✨`, [alvos[0]]);
+    },
   },
 
   musica: {
@@ -81,4 +109,4 @@ const comandos = {
   },
 };
 
-module.exports = { comandos, ajuda };
+module.exports = { comandos, ajuda, KENNY_USER_ID };

@@ -6,6 +6,7 @@ const path = require('node:path');
 const { Bancos } = require('../src/bancos');
 const { Cooldowns } = require('../src/cooldowns');
 const { lerConfig } = require('../src/config');
+const { Aniversarios } = require('../src/aniversario');
 
 const silencioso = { info() {}, warn() {}, error() {} };
 const ROOT = path.resolve(__dirname, '..');
@@ -88,10 +89,18 @@ function mensagem({
 function contexto(extra = {}) {
   let t = 1_000_000;
   const relogio = { agora: () => t, avancar: (ms) => (t += ms) };
+  const dados = pastaTemp();
+  const cfg = configDeTeste(dados);
+  require('node:fs').mkdirSync(cfg.caminhos.dados, { recursive: true });
+  const aniversarios = new Aniversarios({
+    config: cfg,
+    client: { channels: { fetch: async () => ({ isTextBased: () => true, send: async () => {} }) } },
+    log: silencioso,
+  });
   return {
     relogio,
     ctx: {
-      config: configDeTeste(pastaTemp()),
+      config: cfg,
       prefixo: '~',
       bancos: bancosReais(),
       cooldowns: new Cooldowns(relogio.agora),
@@ -100,6 +109,7 @@ function contexto(extra = {}) {
       botId: '999999999999999999',
       sons: { tem: () => false },
       voice: {},
+      aniversarios,
       ...extra,
     },
   };

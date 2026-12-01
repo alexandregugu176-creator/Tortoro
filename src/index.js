@@ -8,6 +8,7 @@ const { Cooldowns } = require('./cooldowns');
 const { SonsStore } = require('./sounds/store');
 const { VoiceManager } = require('./sounds/voice');
 const { BomDiaAutomatico } = require('./bomdia');
+const { Aniversarios } = require('./aniversario');
 const { nomesReservados } = require('./commands');
 const { tratar } = require('./router');
 const { log } = require('./util/log');
@@ -48,8 +49,9 @@ function main() {
     allowedMentions: { parse: [], repliedUser: false },
   });
 
-  const bomdia = new BomDiaAutomatico({ client, bancos, config });
-  const ctx = { config, prefixo: config.prefixo, bancos, cooldowns, sons, voice, bomdia, rnd: Math.random, log, botId: null };
+  const aniversarios = new Aniversarios({ config, client, log });
+  const bomdia = new BomDiaAutomatico({ client, bancos, config, aniversarios });
+  const ctx = { config, prefixo: config.prefixo, bancos, cooldowns, sons, voice, bomdia, aniversarios, rnd: Math.random, log, botId: null };
 
   client.once(Events.ClientReady, (c) => {
     ctx.botId = c.user.id;

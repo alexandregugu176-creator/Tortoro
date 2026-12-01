@@ -33,10 +33,11 @@ function escolherMensagem(banco, ultimas = [], rnd = Math.random) {
 }
 
 class BomDiaAutomatico {
-  constructor({ client, bancos, config, agora = () => new Date(), rnd = Math.random, log = logPadrao, intervaloMs = 30_000, esperaAposFalhaMs = 60_000 }) {
+  constructor({ client, bancos, config, aniversarios = null, agora = () => new Date(), rnd = Math.random, log = logPadrao, intervaloMs = 30_000, esperaAposFalhaMs = 60_000 }) {
     this.client = client;
     this.bancos = bancos;
     this.config = config;
+    this.aniversarios = aniversarios;
     this.agora = agora;
     this.rnd = rnd;
     this.log = log;
@@ -91,6 +92,16 @@ class BomDiaAutomatico {
     if (agora.getTime() < this.proximaTentativa) return false;
 
     const partes = partesNoFuso(agora, this.config.fuso);
+
+    // Verifica aniversários independentemente do bom dia
+    if (this.aniversarios && partes.hora >= this.config.horaBomDia) {
+      try {
+        await this.aniversarios.verificarEEnviar(partes.dia, Number(partes.dia.slice(8)), Number(partes.dia.slice(5, 7)), partes.hora);
+      } catch (e) {
+        this.log.error('Erro ao verificar aniversários:', e);
+      }
+    }
+
     const estado = this.lerEstado();
     if (!devoEnviar(partes, estado, this.config.horaBomDia)) return false;
 

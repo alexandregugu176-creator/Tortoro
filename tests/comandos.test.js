@@ -51,14 +51,22 @@ test('~help: apresenta, dá exemplos e indica ~sons', async () => {
   assert.ok(t.length < 2000);
 });
 
-test('~bomdia marca quem chamou no canal; ~kenny responde à mensagem', async () => {
+test('~bomdia marca quem chamou no canal; ~kenny responde só ao menino do bom dia', async () => {
   const { ctx } = contexto();
+  const KENNY = '1196628008572813424';
   const b = await rodar('~bomdia', ctx, { autor: A });
   assert.equal(b.chamadas[0].tipo, 'send');
   assert.equal(b.chamadas[0].content, `Bom diaa, <@${A}>~! Espero que seu dia seja bem lindinho~ 🌸✨`);
-  const k = await rodar('~KENNY', ctx);
+
+  // Kenny pode usar o comando
+  const k = await rodar('~KENNY', ctx, { autor: KENNY });
   assert.equal(k.chamadas[0].tipo, 'reply');
   assert.equal(k.chamadas[0].content, 'Bom diaa, menino do Bom Dia~! (｡•̀ᴗ-)✧🌸');
+
+  // Outro usuário é barrado
+  const impostor = await rodar('~kenny', ctx, { autor: A });
+  assert.equal(impostor.chamadas[0].tipo, 'reply');
+  assert.equal(impostor.chamadas[0].content, 'Você não é o menino do bom dia, baka!');
 });
 
 test('~bdtest dispara bomdia.enviarTeste, avisa se estiver em outro canal e apaga a mensagem do comando', async () => {
@@ -281,7 +289,32 @@ test('mensagem de menção ao Totoro passa pelo roteador; comando com menção a
   const { ctx } = contexto({ rnd: () => 0 });
   const mencao = await rodar(`<@${BOT}>`, ctx, { autor: A });
   assert.match(mencao.chamadas[0].content, new RegExp(`<@${A}>`));
-  const cmd = await rodar(`~kenny <@${BOT}>`, ctx);
+  const KENNY = '1196628008572813424';
+  const cmd = await rodar(`~kenny <@${BOT}>`, ctx, { autor: KENNY });
   assert.equal(cmd.chamadas.length, 1);
   assert.equal(cmd.chamadas[0].content, 'Bom diaa, menino do Bom Dia~! (｡•̀ᴗ-)✧🌸');
+});
+
+
+test('~aniversario registra data de aniversário', async () => {
+  const { ctx } = contexto();
+  const ok = await rodar(`~aniversario <@${B}> 25/12`, ctx, { mencoes: [B] });
+  assert.match(ok.chamadas[0].content, /25\/12/);
+  assert.match(ok.chamadas[0].content, /Prontinho/);
+  assert.deepEqual(ok.chamadas[0].allowedMentions.users, [B]);
+  assert.deepEqual(ctx.aniversarios.consultar(B), { dia: 25, mes: 12 });
+});
+
+test('~aniversario rejeita data inválida', async () => {
+  const { ctx } = contexto();
+  const ruim = await rodar(`~aniversario <@${B}> 32/13`, ctx, { mencoes: [B] });
+  assert.match(ruim.chamadas[0].content, /não parece válida/);
+});
+
+test('~aniversario rejeita sem alvo ou sem data', async () => {
+  const { ctx } = contexto();
+  const semAlvo = await rodar('~aniversario 25/12', ctx);
+  assert.match(semAlvo.chamadas[0].content, /Use assim/);
+  const semData = await rodar(`~aniversario <@${B}>`, ctx, { mencoes: [B] });
+  assert.match(semData.chamadas[0].content, /Use assim/);
 });
