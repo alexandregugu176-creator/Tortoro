@@ -367,14 +367,3 @@ test('~sair: só quem está na call com o Totoro', async () => {
   ctx.voice = { estaNaCall: () => false };
   assert.match((await rodar('~sair', ctx, { canalVoz: { id: 'voz-1' } })).chamadas[0].content, /Não estou em nenhuma call/);
 });
-
-test('links de TikTok e YouTube são reconhecidos para extração com yt-dlp', () => {
-  const { reconhecerLinkSocial } = require('../src/sounds/yt-dlp');
-  assert.equal(reconhecerLinkSocial('https://www.youtube.com/shorts/abc123'), true);
-  assert.equal(reconhecerLinkSocial('https://youtu.be/abc123'), true);
-  assert.equal(reconhecerLinkSocial('https://vm.tiktok.com/ZMabc123/'), true);
-  assert.equal(reconhecerLinkSocial('https://www.tiktok.com/@user/video/123'), true);
-  assert.equal(reconhecerLinkSocial('http://www.tiktok.com/@user/video/123'), false);
-  assert.equal(reconhecerLinkSocial('https://youtube.com.evil.example/shorts/abc'), false);
-  assert.equal(reconhecerLinkSocial('https://example.com/video'), false);
-});

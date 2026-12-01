@@ -6,7 +6,6 @@ const http = require('node:http');
 const https = require('node:https');
 const net = require('node:net');
 const { UserError } = require('../util/errors');
-const { reconhecerLinkSocial, baixarDeRedeSocial } = require('./yt-dlp');
 
 const MAX_REDIRECIONAMENTOS = 5;
 
@@ -159,8 +158,7 @@ function baixarUmaVez(url, destino, { maxBytes, timeoutMs, inseguroParaTestes })
  * Baixa `urlTexto` para `destino`, com limite de bytes e tempo desde o início, seguindo
  * redirecionamentos (validando cada salto). Rejeita endereços internos.
  */
-async function baixarArquivo(urlTexto, destino, { maxBytes, maxSegundos = 30, ytDlpPath, timeoutMs = 30_000, inseguroParaTestes = false } = {}) {
-  if (reconhecerLinkSocial(urlTexto)) return baixarDeRedeSocial(urlTexto, destino, { maxBytes, maxSegundos, ytDlpPath });
+async function baixarArquivo(urlTexto, destino, { maxBytes, timeoutMs = 30_000, inseguroParaTestes = false } = {}) {
   const limite = Date.now() + timeoutMs;
   let atual = urlTexto;
   for (let salto = 0; salto <= MAX_REDIRECIONAMENTOS; salto++) {

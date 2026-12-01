@@ -31,7 +31,7 @@ const comandos = {
   addsom: {
     run: async (message, args, ctx) => {
       const [nome, link, ...resto] = args.split(/\s+/).filter(Boolean);
-      const uso = `Uso: \`${ctx.prefixo}addsom <nome> [link]\`~ Aceito links diretos, TikTok e YouTube Shorts. Sem link, mande o áudio/vídeo como anexo na mesma mensagem, ou responda a uma mensagem com anexo, tá bom? ✨`;
+      const uso = `Uso: \`${ctx.prefixo}addsom <nome> [link]\`~ Sem link, mande o áudio/vídeo como anexo na mesma mensagem, ou use o comando respondendo a uma mensagem com anexo, tá bom? ✨`;
       if (!nome || resto.length) throw new UserError(uso);
 
       // Valida nome, duplicidade e limite antes de baixar qualquer coisa.
