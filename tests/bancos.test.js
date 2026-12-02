@@ -10,7 +10,7 @@ const { ROOT, pastaTemp, silencioso, bancosReais } = require('./helpers');
 test('os nove bancos reais têm as contagens do relatório', () => {
   const b = bancosReais();
   assert.equal(b.get('estilos_musicais').length, 28);
-  assert.equal(b.get('fun_facts').length, 17);
+  assert.equal(b.get('fun_facts').length, 19);
   assert.equal(b.get('musicas').length, 31);
   assert.equal(b.get('xingamentos').length, 21);
   assert.equal(b.get('elogios').length, 14);
@@ -19,7 +19,7 @@ test('os nove bancos reais têm as contagens do relatório', () => {
   assert.equal(b.get('modelos').elogios.length, 5);
   assert.equal(b.get('modelos').xingamentos.length, 5);
   const p = b.get('p_chaves');
-  assert.deepEqual([p.perguntas.length, p.amor.length, p.afirmacoes.length], [16, 6, 23]);
+  assert.deepEqual([p.perguntas.length, p.amor.length, p.afirmacoes.length], [16, 9, 23]);
 });
 
 test('bomdia: as três primeiras linhas formam uma única mensagem', () => {

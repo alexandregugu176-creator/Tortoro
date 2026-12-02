@@ -11,6 +11,22 @@ function mencaoDireta(conteudo, botId) {
   return new RegExp(`<@!?${botId}>`).test(conteudo);
 }
 
+/** A mensagem é uma resposta (reply) a uma mensagem enviada pelo próprio Totoro? */
+async function ehRespostaAoBot(message, botId) {
+  if (!botId) return false;
+  if (message.mentions?.repliedUser?.id === botId) return true;
+  if (!message.reference?.messageId) return false;
+  const emCache = message.channel?.messages?.cache?.get?.(message.reference.messageId);
+  if (emCache) return emCache.author?.id === botId;
+  if (typeof message.fetchReference !== 'function') return false;
+  try {
+    const referenciada = await message.fetchReference();
+    return referenciada?.author?.id === botId;
+  } catch {
+    return false;
+  }
+}
+
 function textoSemMencoes(conteudo) {
   return removerMencoesDeUsuario(conteudo).replace(/\s+/g, ' ').trim();
 }
@@ -42,9 +58,11 @@ function escolherResposta(conteudo, bancos, rnd = Math.random, autorId = null) {
   return { regra: 'afirmacao', texto: bancos.sortear('p_chaves.afirmacoes', rnd) };
 }
 
-/** Retorna true se a mensagem era uma menção ao Totoro e foi respondida. */
+/** Retorna true se a mensagem era uma menção ou resposta ao Totoro e foi respondida. */
 async function responderMencao(message, ctx) {
-  if (!mencaoDireta(message.content, ctx.botId)) return false;
+  const marcou = mencaoDireta(message.content, ctx.botId);
+  const respondeu = marcou ? false : await ehRespostaAoBot(message, ctx.botId);
+  if (!marcou && !respondeu) return false;
   const { texto } = escolherResposta(message.content, ctx.bancos, ctx.rnd, message.author?.id);
   const marca = texto.includes('@usuario');
   const final = neutralizarMencoes(texto).replace(/@usuario/g, () => `<@${message.author.id}>`);
@@ -52,4 +70,4 @@ async function responderMencao(message, ctx) {
   return true;
 }
 
-module.exports = { mencaoDireta, escolherResposta, responderMencao, temGatilhoDeAmor, textoSemMencoes };
+module.exports = { mencaoDireta, ehRespostaAoBot, escolherResposta, responderMencao, temGatilhoDeAmor, textoSemMencoes };

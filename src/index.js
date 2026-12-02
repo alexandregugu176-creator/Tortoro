@@ -9,6 +9,7 @@ const { SonsStore } = require('./sounds/store');
 const { VoiceManager } = require('./sounds/voice');
 const { BomDiaAutomatico } = require('./bomdia');
 const { Aniversarios } = require('./aniversario');
+const { darBoasVindas } = require('./boasvindas');
 const { nomesReservados } = require('./commands');
 const { tratar } = require('./router');
 const { log } = require('./util/log');
@@ -42,6 +43,7 @@ function main() {
   const client = new Client({
     intents: [
       GatewayIntentBits.Guilds,
+      GatewayIntentBits.GuildMembers,
       GatewayIntentBits.GuildMessages,
       GatewayIntentBits.MessageContent,
       GatewayIntentBits.GuildVoiceStates,
@@ -62,6 +64,11 @@ function main() {
   client.on(Events.MessageCreate, (message) => {
     if (!ctx.botId) return;
     tratar(message, ctx).catch((e) => log.error('Erro inesperado no tratamento da mensagem:', e));
+  });
+
+  client.on(Events.GuildMemberAdd, (member) => {
+    if (!ctx.botId) return;
+    darBoasVindas(member, { client, config, log }).catch((e) => log.error('Erro ao enviar boas-vindas:', e));
   });
 
   client.on(Events.Error, (e) => log.error('Erro do cliente Discord:', e));

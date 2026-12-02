@@ -22,6 +22,7 @@ function ajuda(p) {
     `\`${p}xingar @pessoa\` – xingo alguém no canal (bem leviano, tá?)`,
     `\`${p}implicar @pessoa [mensagem]\` – mando uma DM secreta~ Ex.: \`${p}implicar @fulano vem jogar\``,
     `\`${p}aniversario @pessoa dd/mm\` – registro o aniversário de alguém~ 🎂`,
+    `\`${p}datas\` – mostro todas as datas de aniversário salvas~ 📅`,
     `\`${p}addsom <nome> [link]\` – adiciono um som novo (link direto, anexo, ou respondendo uma mensagem com anexo)~`,
     `\`${p}remsom <nome>\` – removo um som (só quem tem o cargo, tá bom?)`,
     `\`${p}<nome do som>\` – toco um som na sua call~ Ex.: \`${p}honk\``,
@@ -76,6 +77,23 @@ const comandos = {
       const diaStr = String(data.dia).padStart(2, '0');
       const mesStr = String(data.mes).padStart(2, '0');
       return responder(message, `Prontinho~! Registrei o aniversário de <@${alvos[0]}> em ${diaStr}/${mesStr}~ 🎂✨`, [alvos[0]]);
+    },
+  },
+
+  datas: {
+    run: (message, _args, ctx) => {
+      if (!ctx.aniversarios) throw new UserError('O sistema de aniversários ainda não tá prontinho, nya~ (｡•́︿•̀｡)');
+      const todos = ctx.aniversarios.lerTodos();
+      const entradas = Object.entries(todos).sort(([, a], [, b]) => a.mes - b.mes || a.dia - b.dia);
+      if (entradas.length === 0) {
+        return responder(message, `Ainda não tenho nenhum aniversário salvo, nya~ Use \`${ctx.prefixo}aniversario @pessoa dd/mm\` para registrar! 🎂`);
+      }
+      const linhas = entradas.map(([userId, { dia, mes }]) => {
+        const d = String(dia).padStart(2, '0');
+        const m = String(mes).padStart(2, '0');
+        return `• \`${d}/${m}\` – <@${userId}>`;
+      });
+      return responder(message, ['📅 **Aniversários salvos, nya~:**', ...linhas].join('\n'));
     },
   },
 

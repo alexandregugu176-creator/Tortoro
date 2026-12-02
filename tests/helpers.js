@@ -43,6 +43,7 @@ function mensagem({
   anexos = [],
   referencia = null,
   respondida = null,
+  repliedUser = null,
   guildId = '900000000000000001',
   nome = 'Fulano',
 } = {}) {
@@ -68,7 +69,7 @@ function mensagem({
       roles: { cache: { has: (id) => cargos.includes(id) } },
       voice: { channel: canalVoz, channelId: canalVoz?.id ?? null },
     },
-    mentions: { users: usuarios },
+    mentions: { users: usuarios, repliedUser },
     attachments: { first: () => anexos[0] },
     reference: referencia ? { messageId: referencia } : null,
     fetchReference: async () => {

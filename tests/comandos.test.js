@@ -318,3 +318,18 @@ test('~aniversario rejeita sem alvo ou sem data', async () => {
   const semData = await rodar(`~aniversario <@${B}>`, ctx, { mencoes: [B] });
   assert.match(semData.chamadas[0].content, /Use assim/);
 });
+
+test('~datas lista aniversários ordenados ou avisa quando vazio', async () => {
+  const { ctx } = contexto();
+  const vazio = await rodar('~datas', ctx);
+  assert.match(vazio.chamadas[0].content, /Ainda não tenho nenhum aniversário salvo/);
+
+  ctx.aniversarios.registrar(B, 25, 12);
+  ctx.aniversarios.registrar(A, 5, 3);
+  const lista = await rodar('~datas', ctx);
+  const texto = lista.chamadas[0].content;
+  assert.match(texto, /`05\/03` – <@100000000000000001>/);
+  assert.match(texto, /`25\/12` – <@200000000000000002>/);
+  assert.ok(texto.indexOf('05/03') < texto.indexOf('25/12'));
+  assert.deepEqual(lista.chamadas[0].allowedMentions.users, []);
+});

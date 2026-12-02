@@ -106,3 +106,51 @@ test('menções não repetem as 2 últimas respostas do mesmo banco', async () =
   }
   assert.equal(new Set(respostas).size, 3);
 });
+
+test('responder a uma mensagem do Totoro usa as mesmas regras de menção (com ou sem ping)', async () => {
+  const { ctx } = contexto({ rnd: () => 0 });
+
+  // Reply com ping (mentions.repliedUser)
+  const comPing = mensagem({ conteudo: 'amo-te', autor: '123456789012345678', repliedUser: { id: BOT } });
+  assert.equal(await responderMencao(comPing, ctx), true);
+  assert.ok(bancos.get('p_chaves').amor.includes(comPing.chamadas[0].content));
+
+  // Reply sem ping (via fetchReference) com pergunta
+  const semPing = mensagem({
+    conteudo: 'vai chover hoje?',
+    autor: '123456789012345678',
+    referencia: 'msg-bot-1',
+    respondida: { author: { id: BOT } },
+  });
+  assert.equal(await responderMencao(semPing, ctx), true);
+  assert.ok(bancos.get('p_chaves').perguntas.includes(semPing.chamadas[0].content));
+
+  // Reply vazio -> MSozinho
+  const replyVazio = mensagem({
+    conteudo: '',
+    autor: '123456789012345678',
+    referencia: 'msg-bot-2',
+    respondida: { author: { id: BOT } },
+  });
+  assert.equal(await responderMencao(replyVazio, ctx), true);
+  assert.equal(replyVazio.chamadas[0].content, 'Oi, <@123456789012345678>!');
+
+  // Reply ao tronco com "down?" -> recurso secreto
+  const replyTronco = mensagem({
+    conteudo: 'o server tá down?',
+    autor: '846805378607218738',
+    repliedUser: { id: BOT },
+  });
+  assert.equal(await responderMencao(replyTronco, ctx), true);
+  assert.equal(replyTronco.chamadas[0].content, 'Vai se fuder tronco seu maldito');
+
+  // Reply para outro usuário (não é o Totoro) -> ignorado
+  const outro = mensagem({
+    conteudo: 'oi tudo bem?',
+    autor: '123456789012345678',
+    referencia: 'msg-outro',
+    respondida: { author: { id: '555555555555555555' } },
+  });
+  assert.equal(await responderMencao(outro, ctx), false);
+  assert.equal(outro.chamadas.length, 0);
+});
