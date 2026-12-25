@@ -30,15 +30,21 @@ class SonsStore {
   /**
    * @param nomesReservados nomes de comandos fixos, que nenhum som pode ter
    */
-  constructor({ config, nomesReservados, log = logPadrao, baixar = baixarArquivo, preparar = prepararSom, opcoesDownload = {} }) {
+  constructor({ config, nomesReservados, settings = null, log = logPadrao, baixar = baixarArquivo, preparar = prepararSom, opcoesDownload = {} }) {
     this.config = config;
     this.reservados = new Set(nomesReservados);
+    this.settings = settings;
     this.log = log;
     this.baixar = baixar;
     this.preparar = preparar;
     this.opcoesDownload = opcoesDownload;
     this.trava = new Trava();
     this.sons = new Map();
+  }
+
+  maxSons() {
+    const custom = Number(this.settings?.get?.()?.geral?.maxSons);
+    return Number.isInteger(custom) && custom >= 1 ? custom : this.config.limites.MAX_SONS;
   }
 
   iniciar() {
@@ -100,15 +106,44 @@ class SonsStore {
 
   verificarDisponibilidade(nome) {
     if (this.sons.has(nome)) throw new UserError(`Já existe um som chamado "${nome}"~! Escolha outro nome ou peça para remover o antigo, tá bom?`);
-    if (this.sons.size >= this.config.limites.MAX_SONS) {
-      throw new UserError(`O soundboard já está cheinho (${this.config.limites.MAX_SONS} sons)~ Remova um com ~remsom antes de adicionar outro, nya~`);
+    const max = this.maxSons();
+    if (this.sons.size >= max) {
+      throw new UserError(`O soundboard já está cheinho (${max} sons)~ Remova um com ~remsom antes de adicionar outro, nya~`);
+    }
+  }
+
+  /** Converte um arquivo temporário já no disco, salva em `sons/` e registra no índice. */
+  async _finalizarAdicao({ nome, caminhoBruto, autorId, inicio = null, fim = null }) {
+    const { limites, caminhos } = this.config;
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const saidaBase = path.join(caminhos.tmp, `${id}-out`);
+    let convertido = null;
+    try {
+      const r = await this.preparar(caminhoBruto, saidaBase, { maxSegundos: limites.MAX_SOM_SEGUNDOS, inicio, fim });
+      convertido = r.arquivo;
+      const nomeFinal = `${nome}.${r.extensao}`;
+      fs.renameSync(r.arquivo, path.join(caminhos.sons, nomeFinal));
+      convertido = null;
+      const info = { arquivo: nomeFinal, duracao: r.duracao, autorId: autorId ?? null, adicionadoEm: new Date().toISOString() };
+      this.sons.set(nome, info);
+      try {
+        this.salvarIndice();
+      } catch (e) {
+        this.sons.delete(nome);
+        fs.rmSync(path.join(caminhos.sons, nomeFinal), { force: true });
+        throw e;
+      }
+      return { nome, ...info };
+    } finally {
+      fs.rmSync(caminhoBruto, { force: true });
+      if (convertido) fs.rmSync(convertido, { force: true });
     }
   }
 
   /**
    * @param origem { url } — link direto ou URL de anexo do Discord
    */
-  async adicionar({ nome: nomeBruto, url, autorId }) {
+  async adicionar({ nome: nomeBruto, url, autorId, inicio = null, fim = null }) {
     const nome = this.validarNome(nomeBruto);
     this.verificarDisponibilidade(nome); // falha rápido, antes de baixar
     return this.trava.executar(async () => {
@@ -116,29 +151,32 @@ class SonsStore {
       const { limites, caminhos } = this.config;
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const bruto = path.join(caminhos.tmp, `${id}.bin`);
-      const saidaBase = path.join(caminhos.tmp, `${id}-out`);
-      let convertido = null;
       try {
         await this.baixar(url, bruto, { maxBytes: limites.MAX_SOM_BYTES, ...this.opcoesDownload });
-        const r = await this.preparar(bruto, saidaBase, { maxSegundos: limites.MAX_SOM_SEGUNDOS });
-        convertido = r.arquivo;
-        const nomeFinal = `${nome}.${r.extensao}`;
-        fs.renameSync(r.arquivo, path.join(caminhos.sons, nomeFinal));
-        convertido = null;
-        const info = { arquivo: nomeFinal, duracao: r.duracao, autorId: autorId ?? null, adicionadoEm: new Date().toISOString() };
-        this.sons.set(nome, info);
-        try {
-          this.salvarIndice();
-        } catch (e) {
-          this.sons.delete(nome);
-          fs.rmSync(path.join(caminhos.sons, nomeFinal), { force: true });
-          throw e;
-        }
-        return { nome, ...info };
-      } finally {
+      } catch (e) {
         fs.rmSync(bruto, { force: true });
-        if (convertido) fs.rmSync(convertido, { force: true });
+        throw e;
       }
+      return this._finalizarAdicao({ nome, caminhoBruto: bruto, autorId, inicio, fim });
+    });
+  }
+
+  /** Adiciona um som enviado diretamente em Buffer (ex.: upload pelo Dashboard). */
+  async adicionarBuffer({ nome: nomeBruto, buffer, autorId, inicio = null, fim = null }) {
+    const nome = this.validarNome(nomeBruto);
+    if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+      throw new UserError('Envie um arquivo de áudio válido, nya~');
+    }
+    if (buffer.length > this.config.limites.MAX_SOM_BYTES) {
+      throw new UserError('O arquivo passa do limite de 10 MB, nya~ (｡•́︿•̀｡)');
+    }
+    this.verificarDisponibilidade(nome);
+    return this.trava.executar(async () => {
+      this.verificarDisponibilidade(nome);
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const bruto = path.join(this.config.caminhos.tmp, `${id}.bin`);
+      fs.writeFileSync(bruto, buffer);
+      return this._finalizarAdicao({ nome, caminhoBruto: bruto, autorId, inicio, fim });
     });
   }
 

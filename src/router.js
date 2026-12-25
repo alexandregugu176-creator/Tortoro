@@ -3,7 +3,7 @@
 const { comandos } = require('./commands');
 const { responderMencao } = require('./mencoes');
 const { UserError } = require('./util/errors');
-const { responder } = require('./util/reply');
+const { responder, apagarComando } = require('./util/reply');
 
 /** Separa "~Comando resto da mensagem" em { nome, args }. Comandos não diferenciam maiúsculas. */
 function lerComando(conteudo, prefixo) {
@@ -17,12 +17,17 @@ async function tocarSom(message, nome, ctx) {
   const canalVoz = message.member?.voice?.channel;
   if (!canalVoz) throw new UserError('Entre em um canal de voz primeiro e peça de novo, nya~ 🎧✨');
   await ctx.voice.tocar({ guild: message.guild, canalVoz, nome, canalTexto: message.channel });
+  ctx.stats?.registrarSom?.(nome);
+  if (ctx.settings?.get?.()?.geral?.apagarComandosSom) {
+    await apagarComando(message, ctx);
+  }
 }
 
 async function tratar(message, ctx) {
   if (message.author?.bot || message.webhookId || message.system) return;
   if (!message.guild) return;
   if (ctx.config.guildId && message.guild.id !== ctx.config.guildId) return;
+  if (ctx.settings?.get?.()?.maintenance) return;
 
   const cmd = lerComando(message.content ?? '', ctx.prefixo);
   try {

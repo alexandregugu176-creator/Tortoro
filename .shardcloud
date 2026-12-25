@@ -1,5 +1,6 @@
-DISPLAY_NAME=totoro-bot
-DESCRIPTION=Bot Discord Totoro
-MAIN=src/index.js
-MEMORY=300
-VERSION=LATEST
+DISPLAY_NAME=Totoro Bot
+LANGUAGE=docker
+MEMORY=512
+VERSION=recommended
+SUBDOMAIN=totoro
+DESCRIPTION=Totoro Discord Bot com API administrativa remota

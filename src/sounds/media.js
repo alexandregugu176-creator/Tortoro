@@ -29,6 +29,33 @@ const FORMATOS_PERMITIDOS = new Set([
 
 const TOLERANCIA_SEGUNDOS = 0.15;
 
+/** Converte "12", "12.5", "1:05" ou "01:02:03" para segundos. Retorna null se inválido. */
+function parseTempo(texto) {
+  const s = String(texto ?? '').trim();
+  if (!/^\d+(?::\d{1,2}){0,2}(?:\.\d+)?$/.test(s)) return null;
+  const partes = s.split(':').map(Number);
+  if (partes.some((n) => !Number.isFinite(n) || n < 0)) return null;
+  if (partes.length === 1) return partes[0];
+  if (partes.length === 2) {
+    if (partes[1] >= 60) return null;
+    return partes[0] * 60 + partes[1];
+  }
+  if (partes[1] >= 60 || partes[2] >= 60) return null;
+  return partes[0] * 3600 + partes[1] * 60 + partes[2];
+}
+
+/** Converte "0:12-0:20" ou "12-20" em { inicio, fim }. Lança UserError se malformado. */
+function parseTrecho(texto) {
+  const m = String(texto ?? '').trim().match(/^([^\s-]+)-([^\s-]+)$/);
+  if (!m) throw new UserError('Formato de recorte inválido, nya~ Use `inicio-fim`, ex.: `0:12-0:20` ou `5-15`~');
+  const inicio = parseTempo(m[1]);
+  const fim = parseTempo(m[2]);
+  if (inicio === null || fim === null || fim <= inicio) {
+    throw new UserError('Recorte inválido, nya~ O tempo final precisa ser maior que o inicial (ex.: `0:12-0:20`)~');
+  }
+  return { inicio, fim };
+}
+
 function executar(bin, args, { timeoutMs = 60_000 } = {}) {
   return new Promise((resolve, reject) => {
     execFile(bin, args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
@@ -79,17 +106,36 @@ async function duracaoDe(arquivo) {
 /**
  * Valida o arquivo baixado e grava uma cópia só com o áudio (Ogg/Opus 48 kHz estéreo; se o ffmpeg
  * não tiver Opus, cai para WAV). Devolve { arquivo, duracao, extensao }.
+ * Se `inicio` e `fim` forem informados, recorta apenas esse trecho antes de validar o limite de segundos.
  */
-async function prepararSom(entrada, destinoSemExtensao, { maxSegundos }) {
+async function prepararSom(entrada, destinoSemExtensao, { maxSegundos, inicio = null, fim = null }) {
   const info = await inspecionar(entrada);
   if (!info.temAudio) throw new UserError('Esse arquivo não tem faixa de áudio.');
-  if (info.duracao !== null && info.duracao > maxSegundos + TOLERANCIA_SEGUNDOS) {
+
+  const temRecorte = inicio !== null && fim !== null;
+  let duracaoRecorte = null;
+  if (temRecorte) {
+    if (!Number.isFinite(inicio) || !Number.isFinite(fim) || inicio < 0 || fim <= inicio) {
+      throw new UserError('Recorte inválido: o fim precisa ser maior que o início.');
+    }
+    if (info.duracao !== null && inicio >= info.duracao) {
+      throw new UserError(`O início do recorte (${inicio.toFixed(1)}s) passa da duração do arquivo (${info.duracao.toFixed(1)}s).`);
+    }
+    duracaoRecorte = info.duracao !== null ? Math.min(fim, info.duracao) - inicio : fim - inicio;
+    if (duracaoRecorte > maxSegundos + TOLERANCIA_SEGUNDOS) {
+      throw new UserError(`O trecho recortado passa de ${maxSegundos} segundos (tem ${duracaoRecorte.toFixed(1)}s).`);
+    }
+  } else if (info.duracao !== null && info.duracao > maxSegundos + TOLERANCIA_SEGUNDOS) {
     throw new UserError(`O som passa de ${maxSegundos} segundos (tem ${info.duracao.toFixed(1)}s).`);
   }
 
   const base = [
-    '-nostdin', '-y', '-v', 'error', '-protocol_whitelist', 'file', '-i', entrada,
-    '-map', '0:a:0', '-vn', '-sn', '-dn', '-t', String(maxSegundos + 1), '-ac', '2', '-ar', '48000',
+    '-nostdin', '-y', '-v', 'error', '-protocol_whitelist', 'file',
+    ...(temRecorte ? ['-ss', String(inicio)] : []),
+    '-i', entrada,
+    '-map', '0:a:0', '-vn', '-sn', '-dn',
+    '-t', String(temRecorte ? duracaoRecorte + 0.25 : maxSegundos + 1),
+    '-ac', '2', '-ar', '48000',
   ];
   const tentativas = [
     { extensao: 'ogg', args: ['-c:a', 'libopus', '-b:a', '96k', '-f', 'ogg'] },
@@ -122,4 +168,4 @@ async function prepararSom(entrada, destinoSemExtensao, { maxSegundos }) {
   throw new UserError('Não consegui converter esse áudio.');
 }
 
-module.exports = { prepararSom, inspecionar, ffmpeg, ffprobe, FORMATOS_PERMITIDOS };
+module.exports = { prepararSom, inspecionar, ffmpeg, ffprobe, FORMATOS_PERMITIDOS, parseTempo, parseTrecho };

@@ -9,10 +9,35 @@ const { SonsStore } = require('./sounds/store');
 const { VoiceManager } = require('./sounds/voice');
 const { BomDiaAutomatico } = require('./bomdia');
 const { Aniversarios } = require('./aniversario');
-const { darBoasVindas } = require('./boasvindas');
+const { darBoasVindas, darDespedida } = require('./boasvindas');
+const { StatsStore } = require('./stats');
+const { Lembretes } = require('./lembretes');
+const { SomEntradaStore, tratarMudancaVoz } = require('./sounds/entrada');
 const { nomesReservados } = require('./commands');
 const { tratar } = require('./router');
 const { log } = require('./util/log');
+const { AdminSettings, seedBancosDir, aplicarPresenca } = require('./admin/settings');
+const { criarAdminServer } = require('./admin/server');
+const { iniciarTunelCloudflare } = require('./admin/tunnel');
+
+async function notificarAcessoDashboard({ client, ownerUserId, url, senha, log: logger = log }) {
+  if (!ownerUserId || !url || !senha) return false;
+  try {
+    const user = await client.users.fetch(ownerUserId);
+    await user.send({
+      content:
+        `🌸 **Totoro Dashboard Online!**\n\n` +
+        `🔗 **URL:** ${url}\n` +
+        `🔑 **Senha desta sessão:** ||\`${senha}\`||\n\n` +
+        `_A senha e o link do Cloudflare Tunnel são gerados automaticamente toda vez que o Totoro liga._`,
+    });
+    logger.info(`DM com acesso do Dashboard enviada para o usuário ${ownerUserId}.`);
+    return true;
+  } catch (e) {
+    logger.warn(`Não consegui enviar DM com o link do Dashboard para ${ownerUserId}:`, e?.message || e);
+    return false;
+  }
+}
 
 function main() {
   carregarEnv();
@@ -25,6 +50,10 @@ function main() {
   }
   if (!config.remsomRoleId) log.warn('REMSOM_ROLE_ID não definido: ninguém poderá usar ~remsom.');
   fs.mkdirSync(config.caminhos.dados, { recursive: true });
+  log.definirArquivo(config.caminhos.logs);
+  seedBancosDir(config.caminhos.bancos, config.caminhos.bancosPadrao, log);
+
+  const settings = new AdminSettings({ arquivo: config.caminhos.adminConfig, config, log });
 
   const bancos = new Bancos({ dir: config.caminhos.bancos });
   try {
@@ -35,10 +64,12 @@ function main() {
   }
   bancos.iniciarMonitoramento();
 
-  const sons = new SonsStore({ config, nomesReservados });
+  const sons = new SonsStore({ config, nomesReservados, settings });
   sons.iniciar();
   const voice = new VoiceManager({ sons, idleMs: config.limites.IDLE_MS });
   const cooldowns = new Cooldowns();
+  const stats = new StatsStore({ arquivo: config.caminhos.stats, log });
+  const somEntrada = new SomEntradaStore({ arquivo: config.caminhos.meusom, log });
 
   const client = new Client({
     intents: [
@@ -51,14 +82,110 @@ function main() {
     allowedMentions: { parse: [], repliedUser: false },
   });
 
-  const aniversarios = new Aniversarios({ config, client, log });
-  const bomdia = new BomDiaAutomatico({ client, bancos, config, aniversarios });
-  const ctx = { config, prefixo: config.prefixo, bancos, cooldowns, sons, voice, bomdia, aniversarios, rnd: Math.random, log, botId: null };
+  const aniversarios = new Aniversarios({ config, client, bancos, log });
+  const bomdia = new BomDiaAutomatico({ client, bancos, config, aniversarios, settings });
+  const lembretes = new Lembretes({ arquivo: config.caminhos.lembretes, client, log });
+  const ctx = {
+    config,
+    prefixo: config.prefixo,
+    bancos,
+    cooldowns,
+    sons,
+    voice,
+    bomdia,
+    aniversarios,
+    lembretes,
+    stats,
+    somEntrada,
+    settings,
+    client,
+    rnd: Math.random,
+    log,
+    botId: null,
+  };
+
+  let adminServer = null;
+  let tunel = null;
+  let encerrando = false;
+  let botPronto = false;
+  let urlPublica = null;
+  let jaNotificouInicial = false;
+
+  const tentarNotificarDono = () => {
+    if (jaNotificouInicial || !botPronto || !urlPublica || !adminServer) return;
+    jaNotificouInicial = true;
+    notificarAcessoDashboard({
+      client,
+      ownerUserId: config.admin.ownerUserId,
+      url: urlPublica,
+      senha: adminServer.senha,
+      log,
+    });
+  };
+
+  const encerrar = (sinal) => {
+    if (encerrando) return;
+    encerrando = true;
+    log.info(`Recebi ${sinal}; encerrando.`);
+    bomdia.parar();
+    lembretes.parar();
+    bancos.parar();
+    voice.sair();
+    tunel?.parar?.();
+    adminServer?.parar?.().catch(() => {});
+    client.destroy();
+    setTimeout(() => process.exit(0), 500).unref();
+  };
+
+  if (config.admin.enabled) {
+    adminServer = criarAdminServer({
+      ...ctx,
+      onRestart: () => encerrar('ADMIN_RESTART'),
+    });
+    adminServer
+      .iniciar()
+      .then((addr) => {
+        if (!config.admin.tunnelEnabled) return;
+        const localUrl = `http://127.0.0.1:${addr?.port ?? config.admin.port}`;
+        return iniciarTunelCloudflare({
+          localUrl,
+          binDir: config.caminhos.bin,
+          customPath: config.admin.cloudflaredPath,
+          log,
+          onUrlChange: (novaUrl) => {
+            urlPublica = novaUrl;
+            if (botPronto) {
+              notificarAcessoDashboard({
+                client,
+                ownerUserId: config.admin.ownerUserId,
+                url: novaUrl,
+                senha: adminServer.senha,
+                log,
+              });
+            }
+          },
+        }).then((t) => {
+          tunel = t;
+          urlPublica = t.getUrl();
+          tentarNotificarDono();
+        });
+      })
+      .catch((e) => {
+        log.error('Falha ao iniciar Dashboard/Cloudflare Tunnel:', e?.message || e);
+      });
+  } else {
+    log.warn('Dashboard remoto desativado (ADMIN_ENABLED=false).');
+  }
 
   client.once(Events.ClientReady, (c) => {
     ctx.botId = c.user.id;
+    botPronto = true;
+    aplicarPresenca(c, settings.get().presence);
     log.info(`Totoro online como ${c.user.tag}. Sons salvos: ${sons.lista().length}.`);
     bomdia.iniciar();
+    lembretes.iniciar();
+    adminServer?.broadcastStatus();
+    tentarNotificarDono();
   });
 
   client.on(Events.MessageCreate, (message) => {
@@ -68,20 +195,22 @@ function main() {
 
   client.on(Events.GuildMemberAdd, (member) => {
     if (!ctx.botId) return;
-    darBoasVindas(member, { client, config, log }).catch((e) => log.error('Erro ao enviar boas-vindas:', e));
+    darBoasVindas(member, { client, config, log, settings }).catch((e) => log.error('Erro ao enviar boas-vindas:', e));
+  });
+
+  client.on(Events.GuildMemberRemove, (member) => {
+    if (!ctx.botId) return;
+    darDespedida(member, { client, config, bancos, log, settings }).catch((e) => log.error('Erro ao enviar despedida:', e));
+  });
+
+  client.on(Events.VoiceStateUpdate, (oldState, newState) => {
+    if (!ctx.botId) return;
+    tratarMudancaVoz(oldState, newState, ctx).catch((e) => log.error('Erro ao tratar som de entrada na call:', e));
   });
 
   client.on(Events.Error, (e) => log.error('Erro do cliente Discord:', e));
   process.on('unhandledRejection', (e) => log.error('Promessa rejeitada sem tratamento:', e));
 
-  const encerrar = (sinal) => {
-    log.info(`Recebi ${sinal}; encerrando.`);
-    bomdia.parar();
-    bancos.parar();
-    voice.sair();
-    client.destroy();
-    setTimeout(() => process.exit(0), 500).unref();
-  };
   process.on('SIGINT', () => encerrar('SIGINT'));
   process.on('SIGTERM', () => encerrar('SIGTERM'));
 
@@ -91,4 +220,8 @@ function main() {
   });
 }
 
-main();
+module.exports = { notificarAcessoDashboard };
+
+if (require.main === module) {
+  main();
+}

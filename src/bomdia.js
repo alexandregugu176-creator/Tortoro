@@ -33,11 +33,12 @@ function escolherMensagem(banco, ultimas = [], rnd = Math.random) {
 }
 
 class BomDiaAutomatico {
-  constructor({ client, bancos, config, aniversarios = null, agora = () => new Date(), rnd = Math.random, log = logPadrao, intervaloMs = 30_000, esperaAposFalhaMs = 60_000 }) {
+  constructor({ client, bancos, config, aniversarios = null, settings = null, agora = () => new Date(), rnd = Math.random, log = logPadrao, intervaloMs = 30_000, esperaAposFalhaMs = 60_000 }) {
     this.client = client;
     this.bancos = bancos;
     this.config = config;
     this.aniversarios = aniversarios;
+    this.settings = settings;
     this.agora = agora;
     this.rnd = rnd;
     this.log = log;
@@ -46,6 +47,10 @@ class BomDiaAutomatico {
     this.enviando = false;
     this.proximaTentativa = 0;
     this.timer = null;
+  }
+
+  _cargoBomDiaId() {
+    return this.settings?.get?.()?.geral?.cargoBomDiaId || this.config?.bomdiaRoleId || CARGO_BOMDIA_ID;
   }
 
   lerEstado() {
@@ -70,8 +75,9 @@ class BomDiaAutomatico {
     if (!canal?.isTextBased?.() || typeof canal.send !== 'function') {
       throw new Error('O canal configurado em BOMDIA_CHANNEL_ID não é um canal de texto onde eu possa enviar.');
     }
-    const conteudo = truncar(`<@&${CARGO_BOMDIA_ID}>\n${neutralizarMencoes(mensagem)}`);
-    await canal.send({ content: conteudo, allowedMentions: { parse: [], roles: [CARGO_BOMDIA_ID] } });
+    const cargoId = this._cargoBomDiaId();
+    const conteudo = truncar(`<@&${cargoId}>\n${neutralizarMencoes(mensagem)}`);
+    await canal.send({ content: conteudo, allowedMentions: { parse: [], roles: [cargoId] } });
     // O estado só é gravado depois do envio: se o envio falhar, tenta de novo.
     const novasUltimas = [...ultimas, mensagem].slice(-2);
     const novoEstado = { ...estado, ultimaMensagem: mensagem, ultimasMensagens: novasUltimas };

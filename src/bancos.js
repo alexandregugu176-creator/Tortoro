@@ -78,6 +78,27 @@ function parseLinhas(texto) {
     .filter((l) => l && !l.startsWith('#'));
 }
 
+/** Seções onde cada linha (exceto vazias e # comentários) é uma entrada separada. */
+function parseSecoesLinhas(texto, cabecalhos) {
+  const secoes = {};
+  for (const chave of Object.values(cabecalhos)) secoes[chave] = [];
+  let atualSecao = null;
+  for (const bruta of linhasDe(texto)) {
+    const linha = bruta.trim();
+    if (!linha || linha.startsWith('#')) continue;
+    const chaveLinha = chaveCabecalho(linha);
+    if (chaveLinha !== null && Object.hasOwn(cabecalhos, chaveLinha)) {
+      atualSecao = cabecalhos[chaveLinha];
+      continue;
+    }
+    if (atualSecao === null) {
+      throw new Error(`Conteúdo antes do primeiro cabeçalho de seção: "${linha.slice(0, 40)}"`);
+    }
+    secoes[atualSecao].push(linha);
+  }
+  return secoes;
+}
+
 /* ---------- Validações ---------- */
 
 function exigirEntradas(lista, nome, min = 1) {
@@ -169,6 +190,68 @@ const definicoes = {
     },
     /** Guarda a versão normalizada, pronta para comparar. */
     preparar: (d) => ({ originais: d, normalizados: [...new Set(d.map(normalizar))] }),
+  },
+  aniversarios: {
+    arquivo: 'aniversarios.txt',
+    ler: parseBlocos,
+    validar: (d) => {
+      exigirEntradas(d, 'aniversarios');
+      for (const m of d) {
+        if (!m.includes('@usuario')) {
+          throw new Error(`Mensagem de aniversário sem @usuario: "${m.slice(0, 50)}"`);
+        }
+      }
+    },
+  },
+  despedida: {
+    arquivo: 'despedida.txt',
+    ler: parseBlocos,
+    validar: (d) => {
+      exigirEntradas(d, 'despedida');
+      for (const m of d) {
+        if (!m.includes('@usuario')) {
+          throw new Error(`Mensagem de despedida sem @usuario: "${m.slice(0, 50)}"`);
+        }
+      }
+    },
+  },
+  ship: {
+    arquivo: 'ship.txt',
+    ler: (t) => parseSecoes(t, { baixo: 'baixo', medio: 'medio', alto: 'alto', perfeito: 'perfeito' }),
+    validar: (d) => {
+      exigirEntradas(d.baixo, 'ship > Baixo');
+      exigirEntradas(d.medio, 'ship > Médio');
+      exigirEntradas(d.alto, 'ship > Alto');
+      exigirEntradas(d.perfeito, 'ship > Perfeito');
+    },
+  },
+  contextos: {
+    arquivo: 'contextos.txt',
+    ler: (t) => parseSecoes(t, { saudacoes: 'saudacoes', tristeza: 'tristeza', jogos: 'jogos' }),
+    validar: (d) => {
+      exigirEntradas(d.saudacoes, 'contextos > Saudações');
+      exigirEntradas(d.tristeza, 'contextos > Tristeza');
+      exigirEntradas(d.jogos, 'contextos > Jogos');
+    },
+  },
+  gatilhos_extras: {
+    arquivo: 'gatilhos_extras.txt',
+    ler: (t) => parseSecoesLinhas(t, { saudacoes: 'saudacoes', tristeza: 'tristeza', jogos: 'jogos' }),
+    validar: (d) => {
+      for (const [sec, lista] of Object.entries(d)) {
+        exigirEntradas(lista, `gatilhos_extras > ${sec}`);
+        if (lista.some((g) => normalizar(g) === '')) {
+          throw new Error(`Há um gatilho em "${sec}" sem letras ou números.`);
+        }
+      }
+    },
+    preparar: (d) => {
+      const out = {};
+      for (const [sec, lista] of Object.entries(d)) {
+        out[sec] = { originais: lista, normalizados: [...new Set(lista.map(normalizar))] };
+      }
+      return out;
+    },
   },
 };
 
@@ -310,4 +393,4 @@ class Bancos {
   }
 }
 
-module.exports = { Bancos, definicoes, parseBlocos, parseSecoes, parseLinhas, LIMITE_DISCORD };
+module.exports = { Bancos, definicoes, parseBlocos, parseSecoes, parseLinhas, parseSecoesLinhas, LIMITE_DISCORD };

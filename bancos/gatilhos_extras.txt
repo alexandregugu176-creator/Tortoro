@@ -1,0 +1,47 @@
+# Gatilhos extras para menções/respostas ao Totoro (uma expressão por linha por seção).
+
+Saudacoes:
+oi
+oie
+oii
+ola
+olá
+bom dia
+boa tarde
+boa noite
+eai
+salve
+opa
+tudo bem
+
+Tristeza:
+triste
+mal
+chorando
+desanimado
+desanimada
+cansado
+cansada
+exausto
+exausta
+deprimido
+deprimida
+sozinho
+sozinha
+bad
+
+Jogos:
+jogar
+bora jogar
+partiu
+lol
+valorant
+vava
+cs
+minecraft
+mine
+fortnite
+call
+duo
+squad
+ranked

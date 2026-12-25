@@ -44,6 +44,17 @@ class VoiceManager {
     this.timerIdle = null;
   }
 
+  /** Interrompe o som atual sem sair do canal de voz. */
+  pararSom() {
+    if (!this.ocupado && !this.tocando) return false;
+    try {
+      this.player?.stop(true);
+    } catch {
+      /* já parado */
+    }
+    return true;
+  }
+
   /** Solta a conexão e zera o estado. */
   sair() {
     this.limparTimer();
