@@ -26,7 +26,7 @@ function montarMensagemBoasVindas(userId, template = DEFAULT_TEMPLATE, canais = 
 
 /** Envia mensagem de boas-vindas no canal configurado quando um novo usuário entra. */
 async function darBoasVindas(member, { client, config, log, settings = null }) {
-  if (!member || member.user?.bot) return false;
+  if (!member) return false;
   if (config?.guildId && member.guild?.id !== config.guildId) return false;
 
   const cfg = settings?.get?.()?.boasVindas;
@@ -63,7 +63,7 @@ function montarMensagemDespedida({ userId, userName, userTag }, template = DEFAU
 
 /** Envia mensagem de despedida no canal configurado quando um usuário sai do servidor. */
 async function darDespedida(member, { client, config, bancos = null, log, settings = null }) {
-  if (!member || member.user?.bot) return false;
+  if (!member) return false;
   if (config?.guildId && member.guild?.id !== config.guildId) return false;
 
   const cfg = settings?.get?.()?.despedida;
