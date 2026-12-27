@@ -207,32 +207,41 @@ function main() {
   });
 
   client.on('raw', (packet) => {
-    if (packet?.t === 'GUILD_MEMBER_ADD' || packet?.t === 'GUILD_MEMBER_REMOVE') {
+    if (packet?.t !== 'GUILD_MEMBER_ADD' && packet?.t !== 'GUILD_MEMBER_REMOVE') return;
+    try {
       const d = packet.d || {};
-      log.info(
-        `[debug] Gateway ${packet.t}: id=${d.user?.id || d.id} bot=${d.user?.bot} guild=${d.guild_id}`,
-      );
-    }
-  });
+      const user = d.user || {};
+      const id = user.id || d.id;
+      const username = user.username || user.global_name || user.globalName || id;
+      log.info(`[debug] Gateway ${packet.t}: id=${id} bot=${user.bot} guild=${d.guild_id}`);
+      if (!ctx.botId || !id) return;
 
-  client.on(Events.GuildMemberAdd, (member) => {
-    try {
-      log.info(`[debug] Evento GuildMemberAdd disparou: id=${member?.id} bot=${member?.user?.bot}`);
-      if (!ctx.botId) return;
-      darBoasVindas(member, { client, config, log, settings }).catch((e) => log.error('Erro ao enviar boas-vindas:', e));
-    } catch (e) {
-      log.error('[debug] Erro síncrono no handler de entrada:', e);
-    }
-  });
+      const member = {
+        id,
+        user: {
+          ...user,
+          id,
+          bot: Boolean(user.bot),
+          username,
+          globalName: user.global_name ?? user.globalName ?? null,
+          tag:
+            user.discriminator && user.discriminator !== '0'
+              ? `${username}#${user.discriminator}`
+              : username,
+        },
+        displayName: d.nick || user.global_name || user.globalName || username,
+        guild: { id: d.guild_id },
+      };
 
-  client.on(Events.GuildMemberRemove, (member) => {
-    try {
-      log.info(`[debug] Evento GuildMemberRemove disparou: id=${member?.id} bot=${member?.user?.bot}`);
-      if (!ctx.botId) return;
-      log.info(`Evento de saída recebido: ${member.user?.tag || member.id} (guild ${member.guild?.id || 'desconhecida'}).`);
-      darDespedida(member, { client, config, bancos, log, settings }).catch((e) => log.error('Erro ao enviar despedida:', e));
+      if (packet.t === 'GUILD_MEMBER_ADD') {
+        log.info(`Evento de entrada recebido: ${member.user.tag} (guild ${d.guild_id || 'desconhecida'}).`);
+        darBoasVindas(member, { client, config, log, settings }).catch((e) => log.error('Erro ao enviar boas-vindas:', e));
+      } else {
+        log.info(`Evento de saída recebido: ${member.user.tag} (guild ${d.guild_id || 'desconhecida'}).`);
+        darDespedida(member, { client, config, bancos, log, settings }).catch((e) => log.error('Erro ao enviar despedida:', e));
+      }
     } catch (e) {
-      log.error('[debug] Erro síncrono no handler de saída:', e);
+      log.error('[debug] Erro no handler de membro via gateway:', e);
     }
   });
 
