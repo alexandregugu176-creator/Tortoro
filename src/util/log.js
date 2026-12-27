@@ -11,7 +11,6 @@ const buffer = [];
 const assinantes = new Set();
 let proximoId = 1;
 let arquivoLogs = null;
-let cancelarCanal = null;
 
 function ts() {
   return new Date().toISOString();
@@ -84,28 +83,4 @@ const log = {
   },
 };
 
-/** Encaminha os logs desta execução e os próximos para um canal de texto do Discord. */
-async function encaminharParaCanal(client, channelId, { desde = 0 } = {}) {
-  const canal = await client?.channels?.fetch?.(channelId).catch(() => null);
-  if (!canal?.isTextBased?.() || typeof canal.send !== 'function') return false;
-
-  cancelarCanal?.();
-  let fila = Promise.resolve();
-  const enviar = (entry) => {
-    fila = fila
-      .then(async () => {
-        const texto = `[${entry.ts}] [${entry.level}] ${entry.message}`;
-        const content = texto.length > 1950 ? `${texto.slice(0, 1949)}…` : texto;
-        await canal.send({ content, allowedMentions: { parse: [] } });
-      })
-      .catch(() => {});
-  };
-
-  cancelarCanal = log.subscribe(enviar);
-  for (const entry of log.recentes()) {
-    if (Date.parse(entry.ts) >= desde) enviar(entry);
-  }
-  return true;
-}
-
-module.exports = { log, MAX_BUFFER, encaminharParaCanal };
+module.exports = { log, MAX_BUFFER };

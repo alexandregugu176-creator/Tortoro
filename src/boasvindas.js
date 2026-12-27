@@ -26,47 +26,27 @@ function montarMensagemBoasVindas(userId, template = DEFAULT_TEMPLATE, canais = 
 
 /** Envia mensagem de boas-vindas no canal configurado quando um novo usuário entra. */
 async function darBoasVindas(member, { client, config, log, settings = null }) {
-  log?.info?.(`[debug] darBoasVindas chamado: id=${member?.id} bot=${member?.user?.bot}`);
-  if (!member) {
-    log?.warn?.('Boas-vindas ignorada: membro ausente no evento.');
-    return false;
-  }
-  // DEBUG: verificação de bot removida temporariamente.
-  if (config?.guildId && member.guild?.id !== config.guildId) {
-    log?.warn?.(`Boas-vindas ignorada: guild ${member.guild?.id} difere do configurado (${config.guildId}).`);
-    return false;
-  }
+  if (!member || member.user?.bot) return false;
+  if (config?.guildId && member.guild?.id !== config.guildId) return false;
 
   const cfg = settings?.get?.()?.boasVindas;
-  if (cfg && cfg.ativo === false) {
-    log?.info?.('Boas-vindas ignorada: desativada nas configurações.');
-    return false;
-  }
+  if (cfg && cfg.ativo === false) return false;
 
   const userId = member.id ?? member.user?.id;
-  if (!userId) {
-    log?.warn?.('Boas-vindas ignorada: evento sem ID de usuário.');
-    return false;
-  }
+  if (!userId) return false;
 
   const canalBoasVindasId = cfg?.canalBoasVindasId || CANAL_BOAS_VINDAS_ID;
-  try {
-    const canal = await client.channels.fetch(canalBoasVindasId);
-    if (!canal?.isTextBased?.() || typeof canal.send !== 'function') {
-      log?.error?.(`Canal de boas-vindas ${canalBoasVindasId} não disponível ou não é de texto.`);
-      return false;
-    }
-
-    await canal.send({
-      content: montarMensagemBoasVindas(userId, cfg?.mensagem, cfg),
-      allowedMentions: { parse: [], users: [userId] },
-    });
-    log?.info?.(`Boas-vindas de ${userId} enviada no canal ${canalBoasVindasId}.`);
-    return true;
-  } catch (e) {
-    log?.error?.(`Falha ao enviar boas-vindas no canal ${canalBoasVindasId}:`, e?.message || e);
+  const canal = await client.channels.fetch(canalBoasVindasId);
+  if (!canal?.isTextBased?.() || typeof canal.send !== 'function') {
+    log?.error?.('Canal de boas-vindas não disponível ou não é de texto.');
     return false;
   }
+
+  await canal.send({
+    content: montarMensagemBoasVindas(userId, cfg?.mensagem, cfg),
+    allowedMentions: { parse: [], users: [userId] },
+  });
+  return true;
 }
 
 function montarMensagemDespedida({ userId, userName, userTag }, template = DEFAULT_FAREWELL_TEMPLATE, bancos = null) {
@@ -83,28 +63,14 @@ function montarMensagemDespedida({ userId, userName, userTag }, template = DEFAU
 
 /** Envia mensagem de despedida no canal configurado quando um usuário sai do servidor. */
 async function darDespedida(member, { client, config, bancos = null, log, settings = null }) {
-  log?.info?.(`[debug] darDespedida chamado: id=${member?.id} bot=${member?.user?.bot}`);
-  if (!member) {
-    log?.warn?.('Despedida ignorada: membro ausente no evento.');
-    return false;
-  }
-  // DEBUG: verificação de bot removida temporariamente.
-  if (config?.guildId && member.guild?.id !== config.guildId) {
-    log?.warn?.(`Despedida ignorada: guild ${member.guild?.id} difere do configurado (${config.guildId}).`);
-    return false;
-  }
+  if (!member || member.user?.bot) return false;
+  if (config?.guildId && member.guild?.id !== config.guildId) return false;
 
   const cfg = settings?.get?.()?.despedida;
-  if (cfg && cfg.ativo === false) {
-    log?.info?.('Despedida ignorada: desativada nas configurações.');
-    return false;
-  }
+  if (cfg && cfg.ativo === false) return false;
 
   const userId = member.id ?? member.user?.id;
-  if (!userId) {
-    log?.warn?.('Despedida ignorada: evento sem ID de usuário.');
-    return false;
-  }
+  if (!userId) return false;
 
   const canalDespedidaId = cfg?.canalDespedidaId || CANAL_DESPEDIDA_ID;
 
@@ -127,7 +93,6 @@ async function darDespedida(member, { client, config, bancos = null, log, settin
         content: texto,
         allowedMentions: { parse: [] },
       });
-      log?.info?.(`Despedida de ${userName} enviada no canal ${id}.`);
       return true;
     } catch (e) {
       log?.error?.(`Falha ao enviar despedida no canal ${id}:`, e?.message || e);

@@ -15,12 +15,10 @@ const { Lembretes } = require('./lembretes');
 const { SomEntradaStore, tratarMudancaVoz } = require('./sounds/entrada');
 const { nomesReservados } = require('./commands');
 const { tratar } = require('./router');
-const { log, encaminharParaCanal } = require('./util/log');
+const { log } = require('./util/log');
 const { AdminSettings, seedBancosDir, aplicarPresenca } = require('./admin/settings');
 const { criarAdminServer } = require('./admin/server');
 const { iniciarTunelCloudflare } = require('./admin/tunnel');
-
-const CANAL_LOGS_ID = '1586821442203295764';
 
 async function notificarAcessoDashboard({ client, ownerUserId, url, senha, log: logger = log }) {
   if (!ownerUserId || !url || !senha) return false;
@@ -42,7 +40,6 @@ async function notificarAcessoDashboard({ client, ownerUserId, url, senha, log: 
 }
 
 function main() {
-  const inicioBoot = Date.now();
   carregarEnv();
   let config;
   try {
@@ -57,10 +54,6 @@ function main() {
   seedBancosDir(config.caminhos.bancos, config.caminhos.bancosPadrao, log);
 
   const settings = new AdminSettings({ arquivo: config.caminhos.adminConfig, config, log });
-  const despedidaInicial = settings.get().despedida;
-  log.info(
-    `Configuração de despedida carregada: ativo=${despedidaInicial.ativo !== false}, canal=${despedidaInicial.canalDespedidaId}.`,
-  );
 
   const bancos = new Bancos({ dir: config.caminhos.bancos });
   try {
@@ -184,16 +177,10 @@ function main() {
     log.warn('Dashboard remoto desativado (ADMIN_ENABLED=false).');
   }
 
-  client.once(Events.ClientReady, async (c) => {
+  client.once(Events.ClientReady, (c) => {
     ctx.botId = c.user.id;
     botPronto = true;
     aplicarPresenca(c, settings.get().presence);
-    try {
-      const encaminhou = await encaminharParaCanal(c, CANAL_LOGS_ID, { desde: inicioBoot });
-      if (!encaminhou) log.warn(`Canal de logs ${CANAL_LOGS_ID} indisponível ou não é de texto.`);
-    } catch (e) {
-      log.warn(`Não consegui encaminhar logs para o canal ${CANAL_LOGS_ID}:`, e?.message || e);
-    }
     log.info(`Totoro online como ${c.user.tag}. Sons salvos: ${sons.lista().length}.`);
     bomdia.iniciar();
     lembretes.iniciar();
@@ -212,10 +199,9 @@ function main() {
       const d = packet.d || {};
       const user = d.user || {};
       const id = user.id || d.id;
-      const username = user.username || user.global_name || user.globalName || id;
-      log.info(`[debug] Gateway ${packet.t}: id=${id} bot=${user.bot} guild=${d.guild_id}`);
       if (!ctx.botId || !id) return;
 
+      const username = user.username || user.global_name || user.globalName || id;
       const member = {
         id,
         user: {
@@ -234,14 +220,12 @@ function main() {
       };
 
       if (packet.t === 'GUILD_MEMBER_ADD') {
-        log.info(`Evento de entrada recebido: ${member.user.tag} (guild ${d.guild_id || 'desconhecida'}).`);
         darBoasVindas(member, { client, config, log, settings }).catch((e) => log.error('Erro ao enviar boas-vindas:', e));
       } else {
-        log.info(`Evento de saída recebido: ${member.user.tag} (guild ${d.guild_id || 'desconhecida'}).`);
         darDespedida(member, { client, config, bancos, log, settings }).catch((e) => log.error('Erro ao enviar despedida:', e));
       }
     } catch (e) {
-      log.error('[debug] Erro no handler de membro via gateway:', e);
+      log.error('Erro ao tratar evento de membro:', e);
     }
   });
 
