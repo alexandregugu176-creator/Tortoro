@@ -4,9 +4,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   CANAL_BOAS_VINDAS_ID,
+  CANAL_DESPEDIDA_ID,
   CANAL_APRESENTACAO_ID,
   CANAL_CHAT_ID,
   darBoasVindas,
+  darDespedida,
 } = require('../src/boasvindas');
 const { silencioso } = require('./helpers');
 
@@ -47,6 +49,19 @@ test('darBoasVindas envia no canal 1165487224855474247 marcando novo usuário e 
   assert.equal(CANAL_APRESENTACAO_ID, '1211688022299508736');
   assert.equal(CANAL_CHAT_ID, '1471563541181108344');
   assert.deepEqual(msg.allowedMentions, { parse: [], users: ['777777777777777777'] });
+});
+
+test('darDespedida envia no canal 1165487226298318900 por padrão', async () => {
+  const { client, enviadas, canaisBuscados } = montarCliente();
+  const ok = await darDespedida(
+    { id: '777', displayName: 'Fulano', user: { id: '777', bot: false, username: 'fulano' } },
+    { client, config: { guildId: null }, log: silencioso },
+  );
+
+  assert.equal(ok, true);
+  assert.equal(CANAL_DESPEDIDA_ID, '1165487226298318900');
+  assert.deepEqual(canaisBuscados, [CANAL_DESPEDIDA_ID]);
+  assert.equal(enviadas.length, 1);
 });
 
 test('darBoasVindas ignora bots e outro servidor quando GUILD_ID está configurado', async () => {

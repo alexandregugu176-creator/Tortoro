@@ -3,6 +3,7 @@
 const { neutralizarMencoes } = require('./util/text');
 
 const CANAL_BOAS_VINDAS_ID = '1165487224855474247';
+const CANAL_DESPEDIDA_ID = '1165487226298318900';
 const CANAL_APRESENTACAO_ID = '1211688022299508736';
 const CANAL_CHAT_ID = '1471563541181108344';
 
@@ -71,7 +72,7 @@ async function darDespedida(member, { client, config, bancos = null, log, settin
   const userId = member.id ?? member.user?.id;
   if (!userId) return false;
 
-  const canalDespedidaId = cfg?.canalDespedidaId || CANAL_BOAS_VINDAS_ID;
+  const canalDespedidaId = cfg?.canalDespedidaId || CANAL_DESPEDIDA_ID;
   const canal = await client.channels.fetch(canalDespedidaId);
   if (!canal?.isTextBased?.() || typeof canal.send !== 'function') {
     log?.error?.('Canal de despedida não disponível ou não é de texto.');
@@ -94,6 +95,7 @@ async function darDespedida(member, { client, config, bancos = null, log, settin
 
 module.exports = {
   CANAL_BOAS_VINDAS_ID,
+  CANAL_DESPEDIDA_ID,
   CANAL_APRESENTACAO_ID,
   CANAL_CHAT_ID,
   DEFAULT_TEMPLATE,

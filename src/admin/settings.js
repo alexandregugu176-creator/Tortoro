@@ -6,6 +6,7 @@ const { ActivityType } = require('discord.js');
 const { gravarJson, lerJson } = require('../util/atomic');
 const {
   CANAL_BOAS_VINDAS_ID,
+  CANAL_DESPEDIDA_ID,
   CANAL_APRESENTACAO_ID,
   CANAL_CHAT_ID,
   DEFAULT_TEMPLATE,
@@ -40,7 +41,7 @@ function padraoAdminConfig(config = null) {
     },
     despedida: {
       ativo: true,
-      canalDespedidaId: CANAL_BOAS_VINDAS_ID,
+      canalDespedidaId: CANAL_DESPEDIDA_ID,
       mensagem: DEFAULT_FAREWELL_TEMPLATE,
     },
     geral: {
