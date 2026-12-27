@@ -206,15 +206,34 @@ function main() {
     tratar(message, ctx).catch((e) => log.error('Erro inesperado no tratamento da mensagem:', e));
   });
 
+  client.on('raw', (packet) => {
+    if (packet?.t === 'GUILD_MEMBER_ADD' || packet?.t === 'GUILD_MEMBER_REMOVE') {
+      const d = packet.d || {};
+      log.info(
+        `[debug] Gateway ${packet.t}: id=${d.user?.id || d.id} bot=${d.user?.bot} guild=${d.guild_id}`,
+      );
+    }
+  });
+
   client.on(Events.GuildMemberAdd, (member) => {
-    if (!ctx.botId) return;
-    darBoasVindas(member, { client, config, log, settings }).catch((e) => log.error('Erro ao enviar boas-vindas:', e));
+    try {
+      log.info(`[debug] Evento GuildMemberAdd disparou: id=${member?.id} bot=${member?.user?.bot}`);
+      if (!ctx.botId) return;
+      darBoasVindas(member, { client, config, log, settings }).catch((e) => log.error('Erro ao enviar boas-vindas:', e));
+    } catch (e) {
+      log.error('[debug] Erro síncrono no handler de entrada:', e);
+    }
   });
 
   client.on(Events.GuildMemberRemove, (member) => {
-    if (!ctx.botId) return;
-    log.info(`Evento de saída recebido: ${member.user?.tag || member.id} (guild ${member.guild?.id || 'desconhecida'}).`);
-    darDespedida(member, { client, config, bancos, log, settings }).catch((e) => log.error('Erro ao enviar despedida:', e));
+    try {
+      log.info(`[debug] Evento GuildMemberRemove disparou: id=${member?.id} bot=${member?.user?.bot}`);
+      if (!ctx.botId) return;
+      log.info(`Evento de saída recebido: ${member.user?.tag || member.id} (guild ${member.guild?.id || 'desconhecida'}).`);
+      darDespedida(member, { client, config, bancos, log, settings }).catch((e) => log.error('Erro ao enviar despedida:', e));
+    } catch (e) {
+      log.error('[debug] Erro síncrono no handler de saída:', e);
+    }
   });
 
   client.on(Events.VoiceStateUpdate, (oldState, newState) => {
