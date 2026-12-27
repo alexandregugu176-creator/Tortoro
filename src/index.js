@@ -200,6 +200,7 @@ function main() {
 
   client.on(Events.GuildMemberRemove, (member) => {
     if (!ctx.botId) return;
+    log.info(`Evento de saída recebido: ${member.user?.tag || member.id} (guild ${member.guild?.id || 'desconhecida'}).`);
     darDespedida(member, { client, config, bancos, log, settings }).catch((e) => log.error('Erro ao enviar despedida:', e));
   });
 

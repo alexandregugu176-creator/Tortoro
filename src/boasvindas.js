@@ -63,14 +63,30 @@ function montarMensagemDespedida({ userId, userName, userTag }, template = DEFAU
 
 /** Envia mensagem de despedida no canal configurado quando um usuário sai do servidor. */
 async function darDespedida(member, { client, config, bancos = null, log, settings = null }) {
-  if (!member || member.user?.bot) return false;
-  if (config?.guildId && member.guild?.id !== config.guildId) return false;
+  if (!member) {
+    log?.warn?.('Despedida ignorada: membro ausente no evento.');
+    return false;
+  }
+  if (member.user?.bot) {
+    log?.info?.(`Despedida ignorada: ${member.user?.tag || member.id} é bot.`);
+    return false;
+  }
+  if (config?.guildId && member.guild?.id !== config.guildId) {
+    log?.warn?.(`Despedida ignorada: guild ${member.guild?.id} difere do configurado (${config.guildId}).`);
+    return false;
+  }
 
   const cfg = settings?.get?.()?.despedida;
-  if (cfg && cfg.ativo === false) return false;
+  if (cfg && cfg.ativo === false) {
+    log?.info?.('Despedida ignorada: desativada nas configurações.');
+    return false;
+  }
 
   const userId = member.id ?? member.user?.id;
-  if (!userId) return false;
+  if (!userId) {
+    log?.warn?.('Despedida ignorada: evento sem ID de usuário.');
+    return false;
+  }
 
   const canalDespedidaId = cfg?.canalDespedidaId || CANAL_DESPEDIDA_ID;
 
@@ -93,6 +109,7 @@ async function darDespedida(member, { client, config, bancos = null, log, settin
         content: texto,
         allowedMentions: { parse: [] },
       });
+      log?.info?.(`Despedida de ${userName} enviada no canal ${id}.`);
       return true;
     } catch (e) {
       log?.error?.(`Falha ao enviar despedida no canal ${id}:`, e?.message || e);
