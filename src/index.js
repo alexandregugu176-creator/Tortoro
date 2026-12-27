@@ -54,6 +54,10 @@ function main() {
   seedBancosDir(config.caminhos.bancos, config.caminhos.bancosPadrao, log);
 
   const settings = new AdminSettings({ arquivo: config.caminhos.adminConfig, config, log });
+  const despedidaInicial = settings.get().despedida;
+  log.info(
+    `Configuração de despedida carregada: ativo=${despedidaInicial.ativo !== false}, canal=${despedidaInicial.canalDespedidaId}.`,
+  );
 
   const bancos = new Bancos({ dir: config.caminhos.bancos });
   try {
