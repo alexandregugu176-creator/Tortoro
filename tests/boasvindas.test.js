@@ -64,6 +64,32 @@ test('darDespedida envia no canal 1165487226298318900 por padrão', async () => 
   assert.equal(enviadas.length, 1);
 });
 
+test('darDespedida usa o canal de boas-vindas como fallback se o canal próprio falhar', async () => {
+  const enviadas = [];
+  const canaisBuscados = [];
+  const canalBoasVindas = {
+    isTextBased: () => true,
+    send: async (o) => enviadas.push(o),
+  };
+  const client = {
+    channels: {
+      fetch: async (id) => {
+        canaisBuscados.push(id);
+        if (id === CANAL_DESPEDIDA_ID) throw new Error('Missing Access');
+        return canalBoasVindas;
+      },
+    },
+  };
+  const ok = await darDespedida(
+    { id: '777', displayName: 'Fulano', user: { id: '777', bot: false, username: 'fulano' } },
+    { client, config: { guildId: null }, log: silencioso },
+  );
+
+  assert.equal(ok, true);
+  assert.deepEqual(canaisBuscados, [CANAL_DESPEDIDA_ID, CANAL_BOAS_VINDAS_ID]);
+  assert.equal(enviadas.length, 1);
+});
+
 test('darBoasVindas ignora bots e outro servidor quando GUILD_ID está configurado', async () => {
   const { client, enviadas } = montarCliente();
   assert.equal(

@@ -73,11 +73,6 @@ async function darDespedida(member, { client, config, bancos = null, log, settin
   if (!userId) return false;
 
   const canalDespedidaId = cfg?.canalDespedidaId || CANAL_DESPEDIDA_ID;
-  const canal = await client.channels.fetch(canalDespedidaId);
-  if (!canal?.isTextBased?.() || typeof canal.send !== 'function') {
-    log?.error?.('Canal de despedida não disponível ou não é de texto.');
-    return false;
-  }
 
   const userName = member.displayName || member.user?.globalName || member.user?.username || 'Alguém';
   const userTag = member.user?.tag || userName;
@@ -86,11 +81,24 @@ async function darDespedida(member, { client, config, bancos = null, log, settin
     ? montarMensagemDespedida({ userId, userName, userTag }, null, bancos)
     : montarMensagemDespedida({ userId, userName, userTag }, cfg?.mensagem, bancos);
 
-  await canal.send({
-    content: texto,
-    allowedMentions: { parse: [] },
-  });
-  return true;
+  const destinos = [...new Set([canalDespedidaId, CANAL_BOAS_VINDAS_ID])];
+  for (const id of destinos) {
+    try {
+      const canal = await client.channels.fetch(id);
+      if (!canal?.isTextBased?.() || typeof canal.send !== 'function') {
+        log?.error?.(`Canal de despedida ${id} não disponível ou não é de texto.`);
+        continue;
+      }
+      await canal.send({
+        content: texto,
+        allowedMentions: { parse: [] },
+      });
+      return true;
+    } catch (e) {
+      log?.error?.(`Falha ao enviar despedida no canal ${id}:`, e?.message || e);
+    }
+  }
+  return false;
 }
 
 module.exports = {

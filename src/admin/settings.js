@@ -69,11 +69,16 @@ class AdminSettings {
     try {
       const lido = lerJson(this.arquivo, {});
       if (!lido || typeof lido !== 'object') return padrao;
+      const despedidaLida = { ...(lido.despedida || {}) };
+      // Configurações antigas guardavam o canal de boas-vindas como padrão da despedida.
+      if (despedidaLida.canalDespedidaId === CANAL_BOAS_VINDAS_ID) {
+        despedidaLida.canalDespedidaId = CANAL_DESPEDIDA_ID;
+      }
       return {
         maintenance: Boolean(lido.maintenance),
         presence: { ...padrao.presence, ...(lido.presence || {}) },
         boasVindas: { ...padrao.boasVindas, ...(lido.boasVindas || {}) },
-        despedida: { ...padrao.despedida, ...(lido.despedida || {}) },
+        despedida: { ...padrao.despedida, ...despedidaLida },
         geral: { ...padrao.geral, ...(lido.geral || {}) },
         gatilhosCustomizados: Array.isArray(lido.gatilhosCustomizados) ? lido.gatilhosCustomizados : [],
       };

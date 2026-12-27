@@ -152,6 +152,22 @@ test('Aniversarios usa banco aniversarios.txt quando disponível', async () => {
   assert.match(enviadas[0].content, /<@111222333444555666>/);
 });
 
+test('AdminSettings migra canal de despedida antigo (boas-vindas) para o canal próprio', () => {
+  const dados = pastaTemp('desp-migra-');
+  const cfg = configDeTeste(dados);
+  fs.mkdirSync(cfg.caminhos.dados, { recursive: true });
+  fs.writeFileSync(
+    cfg.caminhos.adminConfig,
+    JSON.stringify({
+      despedida: { ativo: true, canalDespedidaId: '1165487224855474247' },
+      boasVindas: { canalBoasVindasId: '1165487224855474247' },
+    }),
+  );
+  const settings = new AdminSettings({ arquivo: cfg.caminhos.adminConfig, config: cfg, log: silencioso });
+  assert.equal(settings.get().despedida.canalDespedidaId, '1165487226298318900');
+  assert.equal(settings.get().boasVindas.canalBoasVindasId, '1165487224855474247');
+});
+
 test('darDespedida envia mensagem quando ativo e respeita desativação', async () => {
   const dados = pastaTemp('desp-');
   const cfg = configDeTeste(dados);
