@@ -15,10 +15,12 @@ const { Lembretes } = require('./lembretes');
 const { SomEntradaStore, tratarMudancaVoz } = require('./sounds/entrada');
 const { nomesReservados } = require('./commands');
 const { tratar } = require('./router');
-const { log } = require('./util/log');
+const { log, encaminharParaCanal } = require('./util/log');
 const { AdminSettings, seedBancosDir, aplicarPresenca } = require('./admin/settings');
 const { criarAdminServer } = require('./admin/server');
 const { iniciarTunelCloudflare } = require('./admin/tunnel');
+
+const CANAL_LOGS_ID = '1586821442203295764';
 
 async function notificarAcessoDashboard({ client, ownerUserId, url, senha, log: logger = log }) {
   if (!ownerUserId || !url || !senha) return false;
@@ -40,6 +42,7 @@ async function notificarAcessoDashboard({ client, ownerUserId, url, senha, log: 
 }
 
 function main() {
+  const inicioBoot = Date.now();
   carregarEnv();
   let config;
   try {
@@ -181,10 +184,16 @@ function main() {
     log.warn('Dashboard remoto desativado (ADMIN_ENABLED=false).');
   }
 
-  client.once(Events.ClientReady, (c) => {
+  client.once(Events.ClientReady, async (c) => {
     ctx.botId = c.user.id;
     botPronto = true;
     aplicarPresenca(c, settings.get().presence);
+    try {
+      const encaminhou = await encaminharParaCanal(c, CANAL_LOGS_ID, { desde: inicioBoot });
+      if (!encaminhou) log.warn(`Canal de logs ${CANAL_LOGS_ID} indisponível ou não é de texto.`);
+    } catch (e) {
+      log.warn(`Não consegui encaminhar logs para o canal ${CANAL_LOGS_ID}:`, e?.message || e);
+    }
     log.info(`Totoro online como ${c.user.tag}. Sons salvos: ${sons.lista().length}.`);
     bomdia.iniciar();
     lembretes.iniciar();
