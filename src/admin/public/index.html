@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Totoro • Dashboard</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <header><div><span class="eyebrow">PAINEL DO SERVIDOR</span><h1>Totoro <span>Dashboard</span></h1></div><button id="logout" hidden>Sair</button></header>
+  <main>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <section id="login" class="card login" hidden>
+      <h2>Bem-vindo de volta</h2>
+      <p>Entre com a senha recebida por mensagem privada do Totoro ou definida em ADMIN_PASSWORD.</p>
+      <form id="login-form"><label for="password">Senha do painel</label><input id="password" type="password" autocomplete="current-password" required><button type="submit">Entrar no painel</button></form>
+    </section>
+    <div id="dashboard" hidden>
+      <div class="section-heading"><h2>Visão geral</h2><button id="refresh">Atualizar</button></div>
+      <div id="metrics" class="metrics"></div>
+      <div class="columns">
+        <section class="card"><h2>Bot e servidor</h2><dl id="details"></dl><button id="maintenance">Alternar manutenção</button></section>
+        <section class="card"><h2>Enviar mensagem</h2><form id="message-form"><label for="channel">Canal de texto</label><select id="channel" required></select><label for="message">Mensagem</label><textarea id="message" maxlength="2000" rows="4" required></textarea><button type="submit">Enviar ao Discord</button></form></section>
+      </div>
+      <section class="card"><h2>Logs recentes</h2><pre id="logs" tabindex="0"></pre></section>
+    </div>
+    <noscript>Ative o JavaScript para acessar a dashboard.</noscript>
+  </main>
+  <footer>Totoro • Administração do bot</footer>
+</body>
+</html>

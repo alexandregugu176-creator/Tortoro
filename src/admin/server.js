@@ -37,10 +37,18 @@ class HttpError extends Error {
   }
 }
 
-function extrairBearer(req, urlObj) {
+function origemPermitida(req) {
+  if (req.headers['sec-fetch-site'] === 'cross-site') return false;
+  const origin = req.headers.origin;
+  if (!origin) return true; // clientes de API sem contexto de navegador
+  const protocol = req.socket?.encrypted || req.headers['x-forwarded-proto'] === 'https' ? 'https:' : 'http:';
+  return origin === `${protocol}//${req.headers.host}`;
+}
+
+function extrairBearer(req) {
   const auth = String(req.headers.authorization || '');
   if (auth.toLowerCase().startsWith('bearer ')) return auth.slice(7).trim();
-  return urlObj?.searchParams.get('token') || '';
+  return '';
 }
 
 function enviarJson(res, status, payload, headersExtras = {}) {
@@ -54,12 +62,12 @@ function enviarJson(res, status, payload, headersExtras = {}) {
   res.end(body);
 }
 
-async function lerJsonBody(req) {
+async function lerJsonBody(req, limite = MAX_BODY_BYTES) {
   const chunks = [];
   let total = 0;
   for await (const chunk of req) {
     total += chunk.length;
-    if (total > MAX_BODY_BYTES) throw new HttpError(413, 'Payload acima do limite permitido (16 MB).');
+    if (total > limite) throw new HttpError(413, 'Payload acima do limite permitido.');
     chunks.push(chunk);
   }
   const raw = Buffer.concat(chunks).toString('utf8').trim();
@@ -198,10 +206,11 @@ function tentarServirEstatico(publicDir, reqPath, res) {
   const raiz = path.resolve(publicDir);
   const limpo = reqPath === '/' ? '/index.html' : reqPath;
   const alvo = path.resolve(raiz, `.${limpo}`);
-  if (!alvo.startsWith(raiz)) return false;
+  if (!alvo.startsWith(`${raiz}${path.sep}`)) return false;
 
   let arquivo = alvo;
   if (!fs.existsSync(arquivo) || fs.statSync(arquivo).isDirectory()) {
+    if (path.extname(reqPath)) return false;
     arquivo = path.join(raiz, 'index.html');
     if (!fs.existsSync(arquivo)) return false;
   }
@@ -211,7 +220,7 @@ function tentarServirEstatico(publicDir, reqPath, res) {
   res.writeHead(200, {
     'Content-Type': MIME_ESTATICOS[ext] || 'application/octet-stream',
     'Content-Length': stat.size,
-    'Cache-Control': ext === '.html' ? 'no-store' : 'public, max-age=86400',
+    'Cache-Control': 'no-store',
   });
   fs.createReadStream(arquivo).pipe(res);
   return true;
@@ -220,19 +229,23 @@ function tentarServirEstatico(publicDir, reqPath, res) {
 function criarAdminServer(ctx) {
   const { config, log, onRestart } = ctx;
   const startedAt = Date.now();
-  const clientesWs = new Set();
+  const clientesWs = new Map();
   const auth = criarAuth({ password: config.admin.password });
 
-  const estaAutorizado = (req, urlObj) => {
+  const estaAutorizado = (req) => {
     if (auth.estaAutenticado(req)) return true;
-    if (config.admin.secret && compararSeguro(extrairBearer(req, urlObj), config.admin.secret)) return true;
+    if (config.admin.secret && compararSeguro(extrairBearer(req), config.admin.secret)) return true;
     return false;
   };
 
   const broadcast = (event, data) => {
     if (clientesWs.size === 0) return;
     const msg = JSON.stringify({ event, data });
-    for (const ws of clientesWs) {
+    for (const [ws, req] of clientesWs) {
+      if (!estaAutorizado(req)) {
+        ws.close(1008, 'Sessão encerrada.');
+        continue;
+      }
       if (ws.readyState === WebSocket.OPEN) ws.send(msg);
     }
   };
@@ -240,13 +253,21 @@ function criarAdminServer(ctx) {
   const broadcastStatus = () => broadcast('status:update', montarStatus(ctx, startedAt));
 
   const server = http.createServer(async (req, res) => {
-    const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    const urlObj = new URL(req.url || '/', 'http://localhost');
     const rawPath = urlObj.pathname;
     const method = (req.method || 'GET').toUpperCase();
     // Normaliza /api/bot/... para /admin/... para servir diretamente o mesmo build do frontend
-    const pathname = rawPath.startsWith('/api/bot') ? `/admin${rawPath.slice(8)}` : rawPath;
+    const pathname = rawPath.startsWith('/api/bot/') ? `/admin${rawPath.slice(8)}` : rawPath;
+
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
 
     try {
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && !origemPermitida(req)) {
+        return enviarJson(res, 403, { error: 'Origem não permitida.' });
+      }
       if (method === 'GET' && rawPath === '/health') {
         return enviarJson(res, 200, { ok: true, service: 'totoro-bot-admin' });
       }
@@ -257,19 +278,23 @@ function criarAdminServer(ctx) {
       }
 
       if (method === 'POST' && rawPath === '/api/auth/login') {
-        const body = await lerJsonBody(req);
+        const body = await lerJsonBody(req, 4096);
         const r = auth.tentarLogin(req, body);
         const headers = r.cookie ? { 'Set-Cookie': r.cookie } : {};
         return enviarJson(res, r.status, r.body, headers);
       }
 
       if (method === 'POST' && rawPath === '/api/auth/logout') {
-        return enviarJson(res, 200, { ok: true }, { 'Set-Cookie': auth.logoutCookie(req) });
+        const cookie = auth.logoutCookie(req);
+        for (const [ws, wsReq] of clientesWs) {
+          if (!estaAutorizado(wsReq)) ws.close(1008, 'Sessão encerrada.');
+        }
+        return enviarJson(res, 200, { ok: true }, { 'Set-Cookie': cookie });
       }
 
       // --- Shard Cloud Infraestrutura (opcional) ---
       if (rawPath.startsWith('/api/shardcloud/')) {
-        if (!estaAutorizado(req, urlObj)) return enviarJson(res, 401, { error: 'Não autorizado.' });
+        if (!estaAutorizado(req)) return enviarJson(res, 401, { error: 'Não autorizado.' });
         const acao = rawPath.slice('/api/shardcloud/'.length);
         const appId = encodeURIComponent(config.admin.shardcloudAppId);
         if (method === 'GET' && acao === 'status') {
@@ -288,14 +313,14 @@ function criarAdminServer(ctx) {
       }
 
       // --- Frontend estático (build do Dashboard) ---
-      if (!pathname.startsWith('/admin')) {
+      if (pathname !== '/admin' && !pathname.startsWith('/admin/')) {
         if (method === 'GET' && !rawPath.startsWith('/api/') && tentarServirEstatico(config.caminhos.dashboardPublic, rawPath, res)) {
           return;
         }
         return enviarJson(res, 404, { error: 'Rota não encontrada.' });
       }
 
-      if (!estaAutorizado(req, urlObj)) {
+      if (!estaAutorizado(req)) {
         return enviarJson(res, 401, { error: 'Não autorizado.' });
       }
 
@@ -801,15 +826,15 @@ function criarAdminServer(ctx) {
         return enviarJson(res, 400, { error: e.message });
       }
       log.error('Erro na API administrativa:', e);
-      return enviarJson(res, 500, { error: e?.message || 'Erro interno no servidor do bot.' });
+      return enviarJson(res, 500, { error: 'Erro interno no servidor do bot.' });
     }
   });
 
   const wss = new WebSocketServer({ noServer: true });
 
   server.on('upgrade', (req, socket, head) => {
-    const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-    if (urlObj.pathname !== '/ws' || !estaAutorizado(req, urlObj)) {
+    const urlObj = new URL(req.url || '/', 'http://localhost');
+    if (urlObj.pathname !== '/ws' || !origemPermitida(req) || !estaAutorizado(req)) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
       return;
@@ -819,8 +844,8 @@ function criarAdminServer(ctx) {
     });
   });
 
-  wss.on('connection', (ws) => {
-    clientesWs.add(ws);
+  wss.on('connection', (ws, req) => {
+    clientesWs.set(ws, req);
     ws.send(
       JSON.stringify({
         event: 'init',
@@ -856,7 +881,7 @@ function criarAdminServer(ctx) {
     parar: () => {
       unsubLog();
       clearInterval(timerStatus);
-      for (const ws of clientesWs) ws.close();
+      for (const ws of clientesWs.keys()) ws.close();
       wss.close();
       return new Promise((resolve) => server.close(() => resolve()));
     },

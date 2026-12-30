@@ -122,6 +122,8 @@ test('API admin exige Bearer token, responde status, bancos, aniversários, boas
   // Sem token -> 401
   const unauth = await fetch(`${base}/admin/status`);
   assert.equal(unauth.status, 401);
+  const tokenNaUrl = await fetch(`${base}/api/bot/status?token=${config.admin.secret}`);
+  assert.equal(tokenNaUrl.status, 401);
 
   // Status autenticado
   const stRes = await fetch(`${base}/admin/status`, { headers });
@@ -280,4 +282,113 @@ test('API admin suporta gerais, gatilhos, despedida, stats e teste de boas-vinda
   assert.equal(stRes.status, 200);
   const stopRes = await fetch(`${base}/admin/voice/stop`, { method: 'POST', headers });
   assert.equal(stopRes.status, 200);
+});
+
+test('Dashboard serve HTML e assets locais, preservando erros e autenticação da API', async (t) => {
+  const { admin } = criarAmbienteTeste(t);
+  const addr = await admin.iniciar();
+  t.after(() => admin.parar());
+  const base = `http://127.0.0.1:${addr.port}`;
+
+  for (const route of ['/', '/dashboard', '/dashboard/status']) {
+    const response = await fetch(`${base}${route}`);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /^text\/html/);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.match(response.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(response.headers.get('x-frame-options'), 'DENY');
+    const html = await response.text();
+    assert.match(html, /Totoro • Dashboard/);
+    assert.match(html, /autocomplete="current-password"/);
+    assert.doesNotMatch(html, new RegExp(admin.senha));
+    assert.doesNotMatch(html, /https?:\/\//);
+  }
+  for (const [asset, type] of [['dashboard.js', 'application/javascript'], ['dashboard.css', 'text/css']]) {
+    const response = await fetch(`${base}/${asset}`);
+    assert.equal(response.status, 200);
+    assert.ok(response.headers.get('content-type').startsWith(type));
+    assert.ok((await response.text()).length > 0);
+  }
+  for (const route of ['/missing.js', '/api/missing', '/api/botany/status']) {
+    const response = await fetch(`${base}${route}`);
+    assert.equal(response.status, 404);
+    assert.match(response.headers.get('content-type'), /application\/json/);
+  }
+  assert.equal((await fetch(`${base}/api/bot/status`)).status, 401);
+});
+
+test('Login da dashboard valida senha, protege cookie e revoga a sessão no logout', async (t) => {
+  const { admin } = criarAmbienteTeste(t);
+  const addr = await admin.iniciar();
+  t.after(() => admin.parar());
+  const base = `http://127.0.0.1:${addr.port}`;
+  const login = (password) => fetch(`${base}/api/auth/login`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-Proto': 'https' },
+    body: JSON.stringify({ password }),
+  });
+
+  assert.deepEqual(await (await fetch(`${base}/api/auth/me`)).json(), { authenticated: false });
+  assert.equal((await login('senha-incorreta')).status, 401);
+  const response = await login(admin.senha);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true });
+  const setCookie = response.headers.get('set-cookie');
+  for (const flag of ['HttpOnly', 'SameSite=Strict', 'Secure', 'Max-Age=28800']) assert.ok(setCookie.includes(flag));
+  const headers = { Cookie: setCookie.split(';')[0], 'Content-Type': 'application/json' };
+  assert.deepEqual(await (await fetch(`${base}/api/auth/me`, { headers })).json(), { authenticated: true });
+  assert.equal((await fetch(`${base}/api/bot/status`, { headers })).status, 200);
+
+  const ws = new WebSocket(`ws://127.0.0.1:${addr.port}/ws`, { headers });
+  t.after(() => ws.terminate());
+  await new Promise((resolve, reject) => {
+    ws.once('message', resolve);
+    ws.once('error', reject);
+  });
+  const socketClosed = new Promise((resolve) => ws.once('close', (code) => resolve(code)));
+
+  const crossSite = await fetch(`${base}/api/bot/bot/maintenance`, {
+    method: 'POST', headers: { ...headers, Origin: 'https://attacker.example' }, body: '{"enabled":true}',
+  });
+  assert.equal(crossSite.status, 403);
+  const sameOrigin = await fetch(`${base}/api/bot/bot/maintenance`, {
+    method: 'POST', headers: { ...headers, Origin: base }, body: '{"enabled":true}',
+  });
+  assert.equal(sameOrigin.status, 200);
+
+  const logout = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers });
+  assert.equal(logout.status, 200);
+  assert.equal(await socketClosed, 1008);
+  assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
+  assert.equal((await fetch(`${base}/api/bot/status`, { headers })).status, 401);
+  assert.deepEqual(await (await fetch(`${base}/api/auth/me`, { headers })).json(), { authenticated: false });
+  const malformed = await fetch(`${base}/api/auth/me`, { headers: { Cookie: 'totoro_admin_session=%ZZ' } });
+  assert.equal(malformed.status, 200);
+  assert.deepEqual(await malformed.json(), { authenticated: false });
+});
+
+test('Login bloqueia tentativas mesmo com headers de IP forjados e rejeita origem externa', async (t) => {
+  const { admin } = criarAmbienteTeste(t);
+  const addr = await admin.iniciar();
+  t.after(() => admin.parar());
+  const base = `http://127.0.0.1:${addr.port}`;
+  const crossSite = await fetch(`${base}/api/auth/login`, {
+    method: 'POST', headers: { Origin: 'https://attacker.example', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: admin.senha }),
+  });
+  assert.equal(crossSite.status, 403);
+  assert.equal(crossSite.headers.get('set-cookie'), null);
+  const oversized = await fetch(`${base}/api/auth/login`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: 'x'.repeat(5000) }),
+  });
+  assert.equal(oversized.status, 413);
+  for (let i = 0; i < 9; i++) {
+    const response = await fetch(`${base}/api/auth/login`, {
+      method: 'POST', headers: {
+        'Content-Type': 'application/json', 'CF-Connecting-IP': `192.0.2.${i}`, 'X-Forwarded-For': `192.0.2.${i}`,
+      }, body: JSON.stringify({ password: 'incorreta' }),
+    });
+    assert.equal(response.status, i < 8 ? 401 : 429);
+  }
 });

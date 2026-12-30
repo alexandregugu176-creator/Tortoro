@@ -56,6 +56,14 @@ Os textos ficam em `bancos/` (com recarga automática ao salvar, sem reiniciar):
 
 O servidor HTTP/WS interno (`src/admin/server.js`) expõe o status em tempo real, logs, envio de mensagens, CRUD de bancos, soundboard (com recorte e `~meusom`), aniversários, lembretes, boas-vindas/despedida (com botão de teste), placar, gatilhos personalizados e configurações gerais. Pode ser acessado pelo túnel Cloudflare ou pelo projeto separado `totoro-dashboard`.
 
+A URL principal também serve uma dashboard integrada em `src/admin/public`, sem build, CDN ou dependências de frontend. Ela permite consultar status e logs, enviar mensagens e alternar manutenção. O Dockerfile já inclui esses arquivos ao copiar `src`.
+
+Use a senha enviada por DM ao proprietário ou configure `ADMIN_PASSWORD`. A sessão dura até 8 horas, é revogada no logout e não sobrevive ao reinício do processo. O cookie usa `HttpOnly`, `SameSite=Strict` e `Secure` quando o acesso é HTTPS. Após 8 senhas incorretas, o login é bloqueado por até 10 minutos por endereço da conexão; atrás de proxy/túnel, esse limite pode ser compartilhado. Cabeçalhos de IP enviados pelo cliente não alteram o limite. Integrações continuam usando `TOTORO_API_SECRET` como Bearer.
+
+Tokens em parâmetros da URL não são aceitos: use o cabeçalho `Authorization: Bearer ...` nas integrações HTTP/WS ou o cookie de sessão no navegador.
+
+Testes da dashboard/API administrativa: `node --test tests/admin.test.js tests/dashboard.test.js`.
+
 ## Testes
 
 ```bash
